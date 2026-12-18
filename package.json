@@ -10,12 +10,12 @@
     "@paddle/paddle-node-sdk": "^3.8.0",
     "@prisma/adapter-pg": "^7.4.2",
     "@prisma/client": "^7.4.2",
-    "@sentry/nextjs": "^10.56.0",
+    "@sentry/nextjs": "^10.75.2",
     "ai": "^6.0.198",
-    "better-auth": "1.6.22",
+    "better-auth": "1.7.7",
     "lastfm-ts-api": "^1.0.0",
     "maplibre-gl": "^6.4.1",
-    "next": "~16.3.8",
+    "next": "~16.4.5",
     "pg": "^8.20.0",
     "posthog-js": "^1.383.1",
     "prisma": "7.5",
@@ -23,7 +23,7 @@
     "react-dom": "^19.2.4",
     "resend": "^6.12.4",
     "sharp": "^0.35.5",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.0.0",
@@ -50,7 +50,7 @@
     "tsconfig-paths": "^4.2.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
-    "vite": "^8.1.6",
+    "vite": "^8.3.7",
     "vitest": "^4.1.11"
   },
   "keywords": [
@@ -92,7 +92,7 @@
     "baseline-browser-mapping": "^2.11.21",
     "@vitest/mocker": "^4.1.11",
     "@ai-sdk/provider-utils": "^4.0.33",
-    "fast-uri": "^3.1.8",
+    "fast-uri": "^3.1.9",
     "mysql2": "^3.23.1",
     "deepmerge-ts": "^8.0.0",
     "postcss": "^8.5.23",
@@ -105,11 +105,11 @@
     "immutable": "^5.1.8",
     "@babel/core": "^7.29.6",
     "@opentelemetry/core": "^2.8.0",
-    "vite": "^8.1.6",
+    "vite": "^8.3.7",
     "esbuild": "^0.28.1",
     "effect": "^3.20.0",
     "source-map-js": "^1.2.2",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "http-cache-semantics": "^4.3.0",
     "fflate@npm:^0.8.2": "^0.8.3"
   },

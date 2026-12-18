@@ -94,3 +94,10 @@ yarn-error.log
 /temporary screenshots
 # Sentry Config File
 .env.sentry-build-plugin
+
+# CodeGraph index
+/.codegraph/
+
+# Local code inventory docs
+/API_CONTRACT.md
+/FEATURE_INVENTORY.md

@@ -83,6 +83,20 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
 - Use `node screenshot.mjs http://localhost:3000 ...` from project root.
 - Protected-route screenshots require local dev auth (`DEV_USER_EMAIL`, `/api/dev/login` flow).
 
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues (`Juuro/Concertivity`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

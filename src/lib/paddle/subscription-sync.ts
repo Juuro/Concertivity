@@ -1,4 +1,5 @@
 import type { Subscription as PaddleSubscription } from "@paddle/paddle-node-sdk"
+import { SubscriptionStatus } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import {
   getSubscription,
@@ -84,7 +85,7 @@ function readUserIdFromCustomData(obj: unknown): string | null {
 }
 
 function transactionIsPaid(status: string): boolean {
-  return status === "completed" || status === "paid" || status === "billed"
+  return status === "completed" || status === "paid"
 }
 
 /**
@@ -132,6 +133,14 @@ export async function trySyncSubscriptionFromPaddleApi(
   userId: string,
   customerId: string
 ): Promise<boolean> {
+  // A lifetime grant is permanent: never overwrite it with an older (e.g.
+  // canceled) recurring subscription found at Paddle.
+  const local = await prisma.subscription.findUnique({
+    where: { userId },
+    select: { status: true },
+  })
+  if (local?.status === SubscriptionStatus.LIFETIME) return true
+
   const remotes = await listCustomerSubscriptions(customerId)
   const best = pickPrimarySubscription(remotes)
   if (!best) return false
@@ -156,7 +165,9 @@ export async function syncSubscriptionFromCheckoutTransaction(
 ): Promise<boolean> {
   const tx = await getTransaction(transactionId)
   const customUserId = readUserIdFromCustomData(tx.customData)
-  if (customUserId && customUserId !== userId) {
+  // Checkout always stamps the session user into custom_data. Require it, so a
+  // foreign or dashboard-created transaction can never be claimed.
+  if (customUserId !== userId) {
     throw new Error("transaction_user_mismatch")
   }
   if (!transactionIsPaid(tx.status)) {
@@ -180,11 +191,9 @@ export async function syncSubscriptionFromCheckoutTransaction(
     return true
   }
 
-  if (customerId) {
-    const synced = await trySyncSubscriptionFromPaddleApi(userId, customerId)
-    if (synced) return true
-  }
-
+  // No subscription on a paid transaction means a one-time (lifetime) purchase.
+  // Record it directly; syncing the customer's other subscriptions here could
+  // pick an old canceled one and shadow the purchase.
   await handleTransactionCompleted({
     customer_id: customerId,
     custom_data: tx.customData ?? { user_id: userId },

@@ -212,6 +212,14 @@ describe("trySyncSubscriptionFromPaddleApi", () => {
     )
   })
 
+  it("never overwrites a lifetime grant with a remote subscription", async () => {
+    db.subscription.findUnique.mockResolvedValue({ status: "LIFETIME" })
+    listSubs.mockResolvedValue([remote({ status: "canceled" })])
+    expect(await trySyncSubscriptionFromPaddleApi("user_1", "ctm_1")).toBe(true)
+    expect(listSubs).not.toHaveBeenCalled()
+    expect(syncData).not.toHaveBeenCalled()
+  })
+
   it("is false when the sync itself fails", async () => {
     listSubs.mockResolvedValue([remote()])
     syncData.mockRejectedValue(new Error("bad payload"))
@@ -240,7 +248,15 @@ describe("syncSubscriptionFromCheckoutTransaction", () => {
     expect(db.user.update).not.toHaveBeenCalled()
   })
 
-  it.each(["draft", "ready", "canceled"])(
+  it("refuses a transaction without a user id in its custom data", async () => {
+    getTx.mockResolvedValue(tx({ customData: null }))
+    await expect(
+      syncSubscriptionFromCheckoutTransaction("user_1", "txn_1")
+    ).rejects.toThrow("transaction_user_mismatch")
+    expect(db.user.update).not.toHaveBeenCalled()
+  })
+
+  it.each(["draft", "ready", "billed", "canceled"])(
     "does nothing for an unpaid %s transaction",
     async (status) => {
       getTx.mockResolvedValue(tx({ status }))
@@ -251,7 +267,7 @@ describe("syncSubscriptionFromCheckoutTransaction", () => {
     }
   )
 
-  it.each(["completed", "paid", "billed"])(
+  it.each(["completed", "paid"])(
     "accepts a %s transaction with a subscription",
     async (status) => {
       getTx.mockResolvedValue(tx({ status }))
@@ -309,21 +325,23 @@ describe("syncSubscriptionFromCheckoutTransaction", () => {
     )
   })
 
-  it("ignores custom data without a user id", async () => {
+  it("refuses custom data that has no user id", async () => {
     getTx.mockResolvedValue(tx({ customData: ["x"] }))
-    getSub.mockResolvedValue(remote())
-    expect(
-      await syncSubscriptionFromCheckoutTransaction("user_1", "txn_1")
-    ).toBe(true)
+    await expect(
+      syncSubscriptionFromCheckoutTransaction("user_1", "txn_1")
+    ).rejects.toThrow("transaction_user_mismatch")
   })
 
-  it("uses the customer's subscriptions when the transaction has none", async () => {
+  it("does not shadow a one-time purchase with the customer's other subscriptions", async () => {
     getTx.mockResolvedValue(tx({ subscriptionId: null }))
-    listSubs.mockResolvedValue([remote()])
+    listSubs.mockResolvedValue([remote({ status: "canceled" })])
+    db.subscription.findUnique.mockResolvedValue({ id: "row" })
     expect(
       await syncSubscriptionFromCheckoutTransaction("user_1", "txn_1")
     ).toBe(true)
-    expect(handleTx).not.toHaveBeenCalled()
+    expect(listSubs).not.toHaveBeenCalled()
+    expect(syncData).not.toHaveBeenCalled()
+    expect(handleTx).toHaveBeenCalledTimes(1)
   })
 
   it("records a one-time (lifetime) purchase via the transaction handler", async () => {
@@ -340,12 +358,11 @@ describe("syncSubscriptionFromCheckoutTransaction", () => {
     })
   })
 
-  it("injects the session user when the transaction has no custom data, and handles unpriced items", async () => {
+  it("handles a transaction without a customer and with unpriced items", async () => {
     getTx.mockResolvedValue(
       tx({
         subscriptionId: null,
         customerId: null,
-        customData: null,
         items: [{ price: null }],
       })
     )
@@ -438,7 +455,7 @@ describe("syncBillingForUser", () => {
       status: "completed",
       customerId: "ctm_1",
       subscriptionId: "sub_1",
-      customData: null,
+      customData: { user_id: "user_1" },
       items: [],
     } as never)
     getSub.mockResolvedValue(remote())

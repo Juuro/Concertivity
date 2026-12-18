@@ -1,6 +1,6 @@
 # 0002. Shared service layer for web and API; no internal HTTP calls
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-18
 
 ## Context

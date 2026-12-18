@@ -62,6 +62,7 @@ beforeEach(() => {
   db.user.findUnique.mockResolvedValue({
     paddleCustomerId: null,
     currency: "EUR",
+    lifetimeInvited: true,
   })
   createTx.mockResolvedValue({ id: "txn_1", customerId: "ctm_1" } as never)
 })
@@ -149,6 +150,25 @@ describe("POST /api/paddle/checkout", () => {
     db.user.findUnique.mockResolvedValue(null)
     await post({ planKey: "monthly" })
     expect(db.user.update).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["not invited", { paddleCustomerId: null, lifetimeInvited: false }],
+    ["unknown", null],
+  ])("refuses the lifetime plan for a user who is %s", async (_label, row) => {
+    db.user.findUnique.mockResolvedValue(row)
+    const res = await post({ planKey: "lifetime_beta" })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: "lifetime_invite_only" })
+    expect(createTx).not.toHaveBeenCalled()
+  })
+
+  it("does not require an invite for the recurring plans", async () => {
+    db.user.findUnique.mockResolvedValue({
+      paddleCustomerId: null,
+      lifetimeInvited: false,
+    })
+    expect((await post({ planKey: "monthly" })).status).toBe(200)
   })
 
   it("refuses the lifetime plan once the offer has closed", async () => {

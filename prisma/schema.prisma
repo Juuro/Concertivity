@@ -31,6 +31,8 @@ model User {
   banReason     String?
   banExpires    DateTime?
   paddleCustomerId String? @unique
+  // Invite-only gate for the lifetime beta plan; set by an admin, never by the user.
+  lifetimeInvited Boolean @default(false)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

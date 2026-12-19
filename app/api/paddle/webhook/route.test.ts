@@ -101,14 +101,23 @@ describe("POST /api/paddle/webhook", () => {
   })
 
   it("rejects a correctly signed body with an invalid envelope", async () => {
-    const body = JSON.stringify({
-      event_id: "e",
-      event_type: "customer.created",
-      data: {},
-    })
+    const body = JSON.stringify({ event_type: "customer.created", data: {} })
     const res = await post(body, sign(body))
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: "invalid_envelope" })
+    expect(process_).not.toHaveBeenCalled()
+  })
+
+  it("acknowledges a well-formed event of an unhandled type without processing it", async () => {
+    // A non-2xx answer would make Paddle retry and eventually disable the destination.
+    const body = JSON.stringify({
+      event_id: "evt_c",
+      event_type: "customer.updated",
+      data: {},
+    })
+    const res = await post(body, sign(body))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, ignored: true })
     expect(process_).not.toHaveBeenCalled()
   })
 
@@ -137,15 +146,15 @@ describe("POST /api/paddle/webhook", () => {
     }
   )
 
-  it("still rejects event types outside the supported set", async () => {
+  it("does not process event types outside the supported set", async () => {
     const body = JSON.stringify({
       event_id: "evt_x",
       event_type: "subscription.imported",
       data: {},
     })
     const res = await post(body, sign(body))
-    expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: "invalid_envelope" })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, ignored: true })
     expect(process_).not.toHaveBeenCalled()
   })
 

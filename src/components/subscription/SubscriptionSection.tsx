@@ -22,32 +22,47 @@ function StatusChip({ status }: { status: string }) {
   return <span className={styles.chip}>{status.replaceAll("_", " ")}</span>
 }
 
+type SubscriptionResponse = {
+  subscription: SubscriptionPayload | null
+  paywallEnabled?: boolean
+}
+
 export function SubscriptionSection() {
   const [loading, setLoading] = useState(true)
   const [sub, setSub] = useState<SubscriptionPayload | null>(null)
+  const [paywallOff, setPaywallOff] = useState(false)
 
   useEffect(() => {
     let cancelled = false
 
-    async function load() {
+    async function fetchSubscription(): Promise<SubscriptionResponse> {
+      const res = await fetch("/api/paddle/subscription")
+      return (await res.json()) as SubscriptionResponse
+    }
+
+    // `afterCheckout` is true only right after Paddle.js reported a completed
+    // checkout: that is the one case where the webhook may still be on its way,
+    // so only then does the section keep polling.
+    async function load(afterCheckout: boolean) {
       try {
-        await syncBillingAfterCheckout()
-        let found: SubscriptionPayload | null = null
-        for (let _i = 0; _i < 8; _i++) {
+        let data = await fetchSubscription()
+        if (cancelled) return
+        if (data.paywallEnabled === false) {
+          setPaywallOff(true)
+          return
+        }
+        if (!data.subscription) {
+          // One sync pull covers a webhook that never reached this deployment.
+          await syncBillingAfterCheckout()
           if (cancelled) return
-          const res = await fetch("/api/paddle/subscription")
-          const data = (await res.json()) as {
-            subscription: SubscriptionPayload | null
-          }
-          if (data.subscription) {
-            found = data.subscription
-            break
-          }
+          data = await fetchSubscription()
+        }
+        for (let i = 0; afterCheckout && !data.subscription && i < 7; i++) {
           await new Promise((r) => setTimeout(r, 600))
+          if (cancelled) return
+          data = await fetchSubscription()
         }
-        if (!cancelled) {
-          setSub(found)
-        }
+        if (!cancelled) setSub(data.subscription)
       } catch {
         if (!cancelled) setSub(null)
       } finally {
@@ -55,10 +70,10 @@ export function SubscriptionSection() {
       }
     }
 
-    void load()
+    void load(false)
 
     function onPaddleBilling() {
-      void load()
+      void load(true)
     }
     window.addEventListener(PADDLE_BILLING_CHANGED_EVENT, onPaddleBilling)
 
@@ -67,6 +82,8 @@ export function SubscriptionSection() {
       window.removeEventListener(PADDLE_BILLING_CHANGED_EVENT, onPaddleBilling)
     }
   }, [])
+
+  if (paywallOff) return null
 
   if (loading) {
     return (

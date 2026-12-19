@@ -37,7 +37,10 @@ describe("GET /api/paddle/subscription", () => {
     vi.stubEnv("ENABLE_PAYWALL", "false")
     const res = await get()
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ subscription: null })
+    expect(await res.json()).toEqual({
+      subscription: null,
+      paywallEnabled: false,
+    })
     expect(getSession).not.toHaveBeenCalled()
     expect(summary).not.toHaveBeenCalled()
   })

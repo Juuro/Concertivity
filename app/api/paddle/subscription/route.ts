@@ -9,7 +9,7 @@ export const runtime = "nodejs"
 
 export async function GET(request: NextRequest) {
   if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_PAYWALL, false)) {
-    return NextResponse.json({ subscription: null })
+    return NextResponse.json({ subscription: null, paywallEnabled: false })
   }
 
   const session = await auth.api.getSession({

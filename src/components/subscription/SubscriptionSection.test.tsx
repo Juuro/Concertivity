@@ -20,8 +20,10 @@ const payload = {
   portalTimedOut: false,
 }
 
-function respondWith(subscription: unknown) {
-  fetchMock.mockResolvedValue({ json: async () => ({ subscription }) })
+function respondWith(subscription: unknown, extra: object = {}) {
+  fetchMock.mockResolvedValue({
+    json: async () => ({ subscription, ...extra }),
+  })
 }
 
 async function settle(ms = 0) {
@@ -48,11 +50,12 @@ describe("SubscriptionSection", () => {
     expect(screen.getByText("Loading billing status…")).toBeInTheDocument()
   })
 
-  it("syncs billing, then renders status, plan and period end", async () => {
+  it("renders status, plan and period end from one request, without syncing", async () => {
     respondWith(payload)
     render(<SubscriptionSection />)
     await settle()
-    expect(sync).toHaveBeenCalledTimes(1)
+    expect(sync).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock).toHaveBeenCalledWith("/api/paddle/subscription")
     expect(
       screen.getByRole("heading", { name: "Subscription" })
@@ -227,11 +230,21 @@ describe("SubscriptionSection", () => {
     )
   })
 
-  it("polls briefly and then shows the empty state with a pricing link", async () => {
+  it("renders nothing and stops while the paywall is off", async () => {
+    respondWith(null, { paywallEnabled: false })
+    const { container } = render(<SubscriptionSection />)
+    await settle(600 * 8)
+    expect(container).toBeEmptyDOMElement()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(sync).not.toHaveBeenCalled()
+  })
+
+  it("syncs once and re-fetches when none is found, then shows the empty state", async () => {
     respondWith(null)
     render(<SubscriptionSection />)
     await settle(600 * 8)
-    expect(fetchMock).toHaveBeenCalledTimes(8)
+    expect(sync).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(
       screen.getByText(/You do not have an active Superfan subscription yet\./)
     ).toBeInTheDocument()
@@ -241,14 +254,31 @@ describe("SubscriptionSection", () => {
     )
   })
 
-  it("picks up a subscription that appears while polling", async () => {
+  it("picks up a subscription that the sync pull created", async () => {
     fetchMock
       .mockResolvedValueOnce({ json: async () => ({ subscription: null }) })
       .mockResolvedValue({ json: async () => ({ subscription: payload }) })
     render(<SubscriptionSection />)
-    await settle(600)
+    await settle()
     expect(screen.getByText("ACTIVE")).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("polls only after a completed checkout", async () => {
+    respondWith(null)
+    render(<SubscriptionSection />)
+    await settle(600 * 8)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    fetchMock.mockClear()
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent("concertivity:paddle-billing-changed")
+      )
+    })
+    await settle(600 * 8)
+    // 2 for the load itself, then up to 7 more while the webhook is awaited.
+    expect(fetchMock).toHaveBeenCalledTimes(9)
   })
 
   it("falls back to the empty state when loading fails", async () => {
@@ -263,7 +293,7 @@ describe("SubscriptionSection", () => {
   it("reloads when checkout completes", async () => {
     respondWith(null)
     render(<SubscriptionSection />)
-    await settle(600 * 8)
+    await settle()
     expect(
       screen.getByRole("link", { name: "View pricing" })
     ).toBeInTheDocument()

@@ -242,8 +242,11 @@ export async function syncSubscriptionFromPaddleData(
       },
     })
   } catch (err) {
-    // The account was erased after Paddle queued this event: nothing to sync.
-    if (prismaErrorCode(err) === "P2003") return
+    // P2003: the account was erased after Paddle queued this event. P2002: another
+    // user's row already holds this Paddle subscription id. Neither can be fixed
+    // by a retry, so the event is dropped instead of failing until the cap.
+    const code = prismaErrorCode(err)
+    if (code === "P2003" || code === "P2002") return
     throw err
   }
 }
@@ -488,9 +491,7 @@ export function redactWebhookPayload(payload: unknown): unknown {
 function customerIdOfEnvelope(envelope: PaddleWebhookEnvelope): string | null {
   const data = asRecord(envelope.data)
   if (!data) return null
-  const id = envelope.event_type.startsWith("customer.")
-    ? data["id"]
-    : data["customer_id"]
+  const id = data["customer_id"]
   return typeof id === "string" && id ? id : null
 }
 

@@ -7,6 +7,19 @@ import { paddleWebhookEnvelope } from "@/lib/validations/paddle"
 
 export const runtime = "nodejs"
 
+function isWellFormedEnvelope(json: unknown): boolean {
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+    return false
+  }
+  const r = json as Record<string, unknown>
+  return (
+    typeof r["event_id"] === "string" &&
+    r["event_id"].length > 0 &&
+    typeof r["event_type"] === "string" &&
+    r["event_type"].length > 0
+  )
+}
+
 export async function POST(request: NextRequest) {
   let cfg: ReturnType<typeof getPaddleEnvConfig>
   try {
@@ -41,6 +54,12 @@ export async function POST(request: NextRequest) {
 
   const parsed = paddleWebhookEnvelope.safeParse(json)
   if (!parsed.success) {
+    // A well-formed event of a type this app does not handle (for example
+    // customer.updated) is acknowledged. A non-2xx answer would make Paddle
+    // retry it and eventually disable the destination.
+    if (isWellFormedEnvelope(json)) {
+      return NextResponse.json({ ok: true, ignored: true })
+    }
     return NextResponse.json({ error: "invalid_envelope" }, { status: 400 })
   }
 

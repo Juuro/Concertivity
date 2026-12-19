@@ -147,13 +147,8 @@ export async function runPaddleReconciliation(options?: {
     try {
       await reprocessWebhookEvent(row)
     } catch {
-      await prisma.paddleWebhookEvent.update({
-        where: { id: row.id },
-        data: {
-          retryCount: { increment: 1 },
-          lastRetryAt: new Date(),
-        },
-      })
+      // reprocessWebhookEvent already counted this attempt before dispatching.
+      // Counting it here again would reach the retry cap after half the tries.
     }
   }
 

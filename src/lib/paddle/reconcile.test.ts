@@ -359,10 +359,8 @@ describe("runPaddleReconciliation", () => {
     const result = await runPaddleReconciliation()
     expect(result.deadLettersAttempted).toBe(2)
     expect(reprocess).toHaveBeenCalledTimes(2)
-    expect(db.paddleWebhookEvent.update).toHaveBeenCalledTimes(1)
-    expect(db.paddleWebhookEvent.update).toHaveBeenCalledWith({
-      where: { id: "e1" },
-      data: { retryCount: { increment: 1 }, lastRetryAt: expect.any(Date) },
-    })
+    // reprocessWebhookEvent already counts the attempt; counting it again here
+    // would exhaust the retry cap after half the real attempts.
+    expect(db.paddleWebhookEvent.update).not.toHaveBeenCalled()
   })
 })

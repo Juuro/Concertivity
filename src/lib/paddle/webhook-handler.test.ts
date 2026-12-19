@@ -176,6 +176,14 @@ describe("syncSubscriptionFromPaddleData", () => {
     ).resolves.toBeUndefined()
   })
 
+  it("drops the event when another user already holds the subscription id", async () => {
+    db.user.update.mockResolvedValue({})
+    db.subscription.upsert.mockRejectedValue({ code: "P2002" })
+    await expect(
+      syncSubscriptionFromPaddleData(buildSubscriptionData())
+    ).resolves.toBeUndefined()
+  })
+
   it("rethrows other storage errors from the customer link", async () => {
     db.user.update.mockRejectedValue(new Error("db down"))
     await expect(

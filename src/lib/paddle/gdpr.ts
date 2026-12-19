@@ -1,7 +1,11 @@
 import * as Sentry from "@sentry/nextjs"
 import { SubscriptionStatus } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
-import { anonymiseCustomer, cancelSubscription } from "./client"
+import {
+  anonymiseCustomer,
+  cancelSubscription,
+  getSubscription,
+} from "./client"
 
 function placeholderEmail(): string {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 24)
@@ -57,10 +61,14 @@ export async function erasePaddleDataForUser(userId: string): Promise<void> {
     try {
       await cancelWithRetries(sub.paddleSubscriptionId)
     } catch (cause) {
-      // Abort before touching anything local: the subscription may still bill at
-      // Paddle, and once the link is gone nothing here could find it again. The
-      // caller can retry the whole erasure.
-      throw new PaddleCancelFailedError(cause)
+      // A retry after an earlier partial erasure cancels a subscription that is
+      // already canceled: Paddle rejects that, but the goal is met.
+      if (!(await isCanceledAtPaddle(sub.paddleSubscriptionId))) {
+        // Abort before touching anything local: the subscription may still bill
+        // at Paddle, and once the link is gone nothing here could find it again.
+        // The caller can retry the whole erasure.
+        throw new PaddleCancelFailedError(cause)
+      }
     }
   }
 
@@ -74,16 +82,9 @@ export async function erasePaddleDataForUser(userId: string): Promise<void> {
     })
   }
 
-  // Stored webhook payloads hold the customer's email and name.
-  await prisma.paddleWebhookEvent.deleteMany({
-    where: { customerId: user.paddleCustomerId },
-  })
-  await prisma.subscription.deleteMany({ where: { userId } })
-  await prisma.user.update({
-    where: { id: userId },
-    data: { paddleCustomerId: null },
-  })
-
+  // The audit row comes first: it is what tells the webhook handler that late
+  // events for this customer are to be dropped. If a later step fails, the retry
+  // still finds the customer link and runs the erasure again.
   await prisma.adminActivity.create({
     data: {
       userId,
@@ -93,6 +94,25 @@ export async function erasePaddleDataForUser(userId: string): Promise<void> {
       details: { paddleCustomerId: user.paddleCustomerId },
     },
   })
+
+  // Stored webhook payloads hold the customer's email and name.
+  await prisma.paddleWebhookEvent.deleteMany({
+    where: { customerId: user.paddleCustomerId },
+  })
+  await prisma.subscription.deleteMany({ where: { userId } })
+  await prisma.user.update({
+    where: { id: userId },
+    data: { paddleCustomerId: null },
+  })
+}
+
+async function isCanceledAtPaddle(paddleSubscriptionId: string) {
+  try {
+    const remote = await getSubscription(paddleSubscriptionId)
+    return remote.status === "canceled"
+  } catch {
+    return false
+  }
 }
 
 export async function getSubscriptionExportData(userId: string) {

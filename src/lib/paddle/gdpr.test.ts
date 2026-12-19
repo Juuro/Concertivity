@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SubscriptionStatus } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import type { PrismaMock } from "@/test-utils/paddle"
-import { anonymiseCustomer, cancelSubscription } from "./client"
+import {
+  anonymiseCustomer,
+  cancelSubscription,
+  getSubscription,
+} from "./client"
 import {
   erasePaddleDataForUser,
   getSubscriptionExportData,
@@ -16,11 +20,13 @@ vi.mock("@/lib/prisma", async () => {
 vi.mock("./client", () => ({
   anonymiseCustomer: vi.fn(),
   cancelSubscription: vi.fn(),
+  getSubscription: vi.fn(),
 }))
 
 const db = prisma as unknown as PrismaMock
 const cancel = vi.mocked(cancelSubscription)
 const anonymise = vi.mocked(anonymiseCustomer)
+const getSub = vi.mocked(getSubscription)
 
 // `deleteMany` is not part of the shared mock surface.
 const deleteMany = vi.fn()
@@ -202,7 +208,44 @@ describe("erasePaddleDataForUser", () => {
     const assertion = expect(p).rejects.toThrow("db down")
     await vi.runAllTimersAsync()
     await assertion
-    expect(db.adminActivity.create).not.toHaveBeenCalled()
+    // The audit row is already written, and the customer link survives so a
+    // retry runs the erasure again.
+    expect(db.adminActivity.create).toHaveBeenCalledTimes(1)
+    expect(db.user.update).not.toHaveBeenCalled()
+  })
+
+  it("writes the audit row before clearing the customer link", async () => {
+    withPaddleUser(null)
+    const order: string[] = []
+    db.adminActivity.create.mockImplementation(async () => {
+      order.push("audit")
+    })
+    db.user.update.mockImplementation(async () => {
+      order.push("unlink")
+    })
+    await erase()
+    expect(order).toEqual(["audit", "unlink"])
+  })
+
+  it("treats a subscription that is already canceled at Paddle as cancelled", async () => {
+    withPaddleUser(activeSub)
+    cancel.mockRejectedValue(new Error("already canceled"))
+    getSub.mockResolvedValue({ status: "canceled" } as never)
+    await erase()
+    expect(getSub).toHaveBeenCalledWith("sub_1")
+    expect(anonymise).toHaveBeenCalledTimes(1)
+    expect(db.user.update).toHaveBeenCalledTimes(1)
+  })
+
+  it("still aborts when the subscription is not canceled at Paddle", async () => {
+    withPaddleUser(activeSub)
+    cancel.mockRejectedValue(new Error("5xx"))
+    getSub.mockResolvedValue({ status: "active" } as never)
+    const p = erasePaddleDataForUser("user_1")
+    const assertion = expect(p).rejects.toThrow(PaddleCancelFailedError)
+    await vi.runAllTimersAsync()
+    await assertion
+    expect(db.user.update).not.toHaveBeenCalled()
   })
 })
 

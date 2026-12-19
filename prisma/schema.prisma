@@ -41,6 +41,7 @@ model User {
   accounts Account[]
 
   subscription Subscription?
+  paddleCheckoutTransactions PaddleCheckoutTransaction[]
 
   // Concert relations (via UserConcert junction table)
   attendedConcerts   UserConcert[]
@@ -290,6 +291,21 @@ model Subscription {
 
   @@index([paddleSubscriptionId])
   @@map("subscription")
+}
+
+// Server-side record of a Paddle transaction that /api/paddle/checkout created
+// for a signed-in user. Webhooks trust `custom_data.user_id` only for a
+// transaction listed here, because Paddle.js lets any client send custom data.
+model PaddleCheckoutTransaction {
+  id            String   @id @default(cuid())
+  transactionId String   @unique
+  userId        String
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("paddle_checkout_transaction")
 }
 
 model PaddleWebhookEvent {

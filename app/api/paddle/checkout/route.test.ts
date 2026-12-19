@@ -127,6 +127,20 @@ describe("POST /api/paddle/checkout", () => {
     })
   })
 
+  it("records the transaction for the session user so webhooks can trust it", async () => {
+    await post({ planKey: "monthly", userId: "attacker" })
+    expect(db.paddleCheckoutTransaction.create).toHaveBeenCalledWith({
+      data: { transactionId: "txn_1", userId: "user_1" },
+    })
+  })
+
+  it("answers 502 and hands out no transaction when it cannot be recorded", async () => {
+    db.paddleCheckoutTransaction.create.mockRejectedValue(new Error("db down"))
+    const res = await post({ planKey: "monthly" })
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: "checkout_failed" })
+  })
+
   it("reuses a known Paddle customer and stores a newly created one", async () => {
     db.user.findUnique.mockResolvedValue({ paddleCustomerId: "ctm_old" })
     createTx.mockResolvedValue({ id: "txn_2", customerId: "ctm_new" } as never)

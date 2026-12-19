@@ -114,6 +114,11 @@ export async function POST(request: NextRequest) {
       customData: { user_id: userId },
     })
 
+    // Webhooks attribute a transaction to a user only if it was created here.
+    await prisma.paddleCheckoutTransaction.create({
+      data: { transactionId: tx.id, userId },
+    })
+
     const customerId = tx.customerId
     if (customerId && customerId !== user?.paddleCustomerId) {
       try {

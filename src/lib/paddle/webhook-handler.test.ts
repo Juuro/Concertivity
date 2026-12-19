@@ -51,6 +51,12 @@ beforeEach(() => {
   )
   resetPaddleConfigCacheForTests()
   stubPaddleEnv()
+  // By default the event's customer belongs to user_1, and checkout created the
+  // transaction for user_1. Tests override these to cover the other cases.
+  db.user.findFirst.mockResolvedValue({ id: "user_1" })
+  db.paddleCheckoutTransaction.findUnique.mockResolvedValue({
+    userId: "user_1",
+  })
 })
 
 afterEach(() => {
@@ -86,36 +92,31 @@ describe("syncSubscriptionFromPaddleData", () => {
     expect(update).toMatchObject({ status: SubscriptionStatus.ACTIVE })
   })
 
-  it("does not relink a user who already owns another Paddle customer", async () => {
-    // The claimed user is linked to ctm_other, the event is for ctm_1 and no one
-    // owns ctm_1: a forged custom_data claim, dropped without relinking.
-    db.user.findUnique.mockResolvedValue({ paddleCustomerId: "ctm_other" })
-    db.user.findFirst.mockResolvedValue(null)
-    await expect(
-      syncSubscriptionFromPaddleData(buildSubscriptionData())
-    ).resolves.toBeUndefined()
-    expect(db.user.update).not.toHaveBeenCalled()
-    expect(db.subscription.upsert).not.toHaveBeenCalled()
-  })
-
-  it("syncs the customer's owner when custom_data names another user", async () => {
-    db.user.findUnique.mockResolvedValue({ paddleCustomerId: "ctm_other" })
+  it("never trusts custom_data: the customer's owner gets the subscription", async () => {
     db.user.findFirst.mockResolvedValue({ id: "user_owner" })
-    await syncSubscriptionFromPaddleData(buildSubscriptionData())
+    await syncSubscriptionFromPaddleData(
+      buildSubscriptionData({ custom_data: { user_id: "victim" } })
+    )
     expect(db.user.findFirst).toHaveBeenCalledWith({
       where: { paddleCustomerId: "ctm_1" },
       select: { id: true },
     })
+    expect(db.paddleCheckoutTransaction.findUnique).not.toHaveBeenCalled()
     expect(lastUpsert().create).toMatchObject({ userId: "user_owner" })
+    expect(db.user.update).not.toHaveBeenCalledWith({
+      where: { id: "victim" },
+      data: expect.anything(),
+    })
   })
 
-  it("trusts custom_data for a user who owns this customer or has none", async () => {
-    db.user.findUnique.mockResolvedValue({ paddleCustomerId: "ctm_1" })
-    await syncSubscriptionFromPaddleData(buildSubscriptionData())
-    db.user.findUnique.mockResolvedValue({ paddleCustomerId: null })
-    await syncSubscriptionFromPaddleData(buildSubscriptionData())
-    expect(db.subscription.upsert).toHaveBeenCalledTimes(2)
-    expect(lastUpsert().create).toMatchObject({ userId: "user_1" })
+  it("fails for retry when only a custom_data claim names a user", async () => {
+    // The customer is not linked yet: the claim alone must not link anyone.
+    db.user.findFirst.mockResolvedValue(null)
+    await expect(
+      syncSubscriptionFromPaddleData(buildSubscriptionData())
+    ).rejects.toThrow("subscription_webhook_missing_user")
+    expect(db.user.update).not.toHaveBeenCalled()
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
   })
 
   it("drops the event when another user already owns the customer", async () => {
@@ -152,13 +153,6 @@ describe("syncSubscriptionFromPaddleData", () => {
     await expect(
       syncSubscriptionFromPaddleData(buildSubscriptionData())
     ).rejects.toThrow("db down")
-  })
-
-  it("reads userId (camelCase) from custom_data", async () => {
-    await syncSubscriptionFromPaddleData(
-      buildSubscriptionData({ custom_data: { userId: "user_9" } })
-    )
-    expect(lastUpsert().create.userId).toBe("user_9")
   })
 
   it("prefers the explicit userId option", async () => {
@@ -317,7 +311,8 @@ describe("syncSubscriptionFromPaddleData", () => {
         canceled_at: "2026-01-20T00:00:00Z",
         current_billing_period: { ends_at: "garbage" },
         next_billed_at: null,
-      })
+      }),
+      { userId: "user_1" }
     )
     expect(db.user.update).not.toHaveBeenCalled()
     const { create } = lastUpsert()
@@ -491,17 +486,57 @@ describe("handleTransactionCompleted", () => {
     db.user.findUnique.mockResolvedValue({ lifetimeInvited: true })
   })
 
-  it("ignores a custom_data claim on a user who owns a different customer", async () => {
-    db.user.findUnique.mockResolvedValue({
-      paddleCustomerId: "ctm_other",
-      lifetimeInvited: true,
+  it("trusts custom_data for a transaction that checkout created for that user", async () => {
+    db.user.findFirst.mockResolvedValue(null)
+    await handleTransactionCompleted(buildTransactionData({ id: "txn_ours" }))
+    expect(db.paddleCheckoutTransaction.findUnique).toHaveBeenCalledWith({
+      where: { transactionId: "txn_ours" },
+      select: { userId: true },
     })
+    expect(db.user.update).toHaveBeenCalledWith({
+      where: { id: "user_1" },
+      data: { paddleCustomerId: "ctm_1" },
+    })
+    expect(lastUpsert().create).toMatchObject({ userId: "user_1" })
+  })
+
+  it("drops a custom_data claim for a transaction checkout never created", async () => {
+    // Paddle.js lets any client send custom data: A names V in custom_data.
+    db.paddleCheckoutTransaction.findUnique.mockResolvedValue(null)
     db.user.findFirst.mockResolvedValue(null)
     await expect(
       handleTransactionCompleted(buildTransactionData())
     ).resolves.toBeUndefined()
     expect(db.user.update).not.toHaveBeenCalled()
     expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
+  it("drops a claim for a transaction that checkout created for another user", async () => {
+    db.paddleCheckoutTransaction.findUnique.mockResolvedValue({
+      userId: "attacker",
+    })
+    db.user.findFirst.mockResolvedValue(null)
+    await handleTransactionCompleted(buildTransactionData())
+    expect(db.user.update).not.toHaveBeenCalled()
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
+  it("uses the customer's owner when the claim is not verified", async () => {
+    db.paddleCheckoutTransaction.findUnique.mockResolvedValue(null)
+    db.user.findFirst.mockResolvedValue({ id: "user_owner" })
+    db.user.findUnique.mockResolvedValue({ lifetimeInvited: true })
+    await handleTransactionCompleted(buildTransactionData())
+    expect(lastUpsert().create).toMatchObject({ userId: "user_owner" })
+  })
+
+  it("uses the userId option of the checkout sync without a lookup", async () => {
+    db.paddleCheckoutTransaction.findUnique.mockResolvedValue(null)
+    db.user.findFirst.mockResolvedValue(null)
+    await handleTransactionCompleted(buildTransactionData(), {
+      userId: "user_sync",
+    })
+    expect(db.paddleCheckoutTransaction.findUnique).not.toHaveBeenCalled()
+    expect(lastUpsert().create).toMatchObject({ userId: "user_sync" })
   })
 
   it("does not grant lifetime access to a user who was not invited", async () => {

@@ -368,11 +368,15 @@ describe("syncSubscriptionFromCheckoutTransaction", () => {
     expect(
       await syncSubscriptionFromCheckoutTransaction("user_1", "txn_1")
     ).toBe(true)
-    expect(handleTx).toHaveBeenCalledWith({
-      customer_id: "ctm_1",
-      custom_data: { user_id: "user_1" },
-      items: [{ price_id: "pri_lifetime", price: { id: "pri_lifetime" } }],
-    })
+    expect(handleTx).toHaveBeenCalledWith(
+      {
+        id: "txn_1",
+        customer_id: "ctm_1",
+        custom_data: { user_id: "user_1" },
+        items: [{ price_id: "pri_lifetime", price: { id: "pri_lifetime" } }],
+      },
+      { userId: "user_1" }
+    )
   })
 
   it("handles a transaction without a customer and with unpriced items", async () => {
@@ -388,11 +392,15 @@ describe("syncSubscriptionFromCheckoutTransaction", () => {
       await syncSubscriptionFromCheckoutTransaction("user_1", "txn_1")
     ).toBe(false)
     expect(db.user.update).not.toHaveBeenCalled()
-    expect(handleTx).toHaveBeenCalledWith({
-      customer_id: null,
-      custom_data: { user_id: "user_1" },
-      items: [{ price_id: undefined, price: null }],
-    })
+    expect(handleTx).toHaveBeenCalledWith(
+      {
+        id: "txn_1",
+        customer_id: null,
+        custom_data: { user_id: "user_1" },
+        items: [{ price_id: undefined, price: null }],
+      },
+      { userId: "user_1" }
+    )
   })
 })
 

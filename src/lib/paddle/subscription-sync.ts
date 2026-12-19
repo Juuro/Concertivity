@@ -214,14 +214,19 @@ export async function syncSubscriptionFromCheckoutTransaction(
   // No subscription on a paid transaction means a one-time (lifetime) purchase.
   // Record it directly; syncing the customer's other subscriptions here could
   // pick an old canceled one and shadow the purchase.
-  await handleTransactionCompleted({
-    customer_id: customerId,
-    custom_data: tx.customData ?? { user_id: userId },
-    items: tx.items.map((it) => ({
-      price_id: it.price?.id,
-      price: it.price ? { id: it.price.id } : null,
-    })),
-  })
+  await handleTransactionCompleted(
+    {
+      id: transactionId,
+      customer_id: customerId,
+      custom_data: tx.customData ?? { user_id: userId },
+      items: tx.items.map((it) => ({
+        price_id: it.price?.id,
+        price: it.price ? { id: it.price.id } : null,
+      })),
+    },
+    // The transaction was just tied to the signed-in user above.
+    { userId }
+  )
 
   const local = await prisma.subscription.findUnique({
     where: { userId },

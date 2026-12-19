@@ -87,6 +87,27 @@ describe("POST /api/paddle/subscription/sync", () => {
     expect((await post(undefined)).status).toBe(200)
   })
 
+  it("rate limits repeated calls per user", async () => {
+    getSession.mockResolvedValue(makeSession({ id: "user_rate_limited" }))
+    for (let i = 0; i < 20; i += 1) {
+      expect((await post("{}")).status).toBe(200)
+    }
+    const res = await post("{}")
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: "rate_limited" })
+    expect(sync).toHaveBeenCalledTimes(20)
+  })
+
+  it("answers 409 when the Paddle customer belongs to another account", async () => {
+    sync.mockRejectedValue(new Error("paddle_customer_already_linked"))
+    const res = await post("{}")
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({
+      error: "paddle_customer_already_linked",
+    })
+    expect(Sentry.captureException).not.toHaveBeenCalled()
+  })
+
   it("reports failures safely", async () => {
     const boom = new Error("db password in message")
     sync.mockRejectedValue(boom)

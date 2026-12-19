@@ -163,6 +163,23 @@ describe("discoverAndLinkPaddleCustomer", () => {
     })
   })
 
+  it("fails with a clear error when another account holds the customer", async () => {
+    db.user.findUnique.mockResolvedValue({
+      email: "a@b.c",
+      paddleCustomerId: null,
+    })
+    listCustomers.mockResolvedValue([{ id: "ctm_a" }] as never)
+    listSubs.mockResolvedValue([])
+    db.user.update.mockRejectedValue({ code: "P2002" })
+    await expect(discoverAndLinkPaddleCustomer("user_1")).rejects.toThrow(
+      "paddle_customer_already_linked"
+    )
+    db.user.update.mockRejectedValue(new Error("db down"))
+    await expect(discoverAndLinkPaddleCustomer("user_1")).rejects.toThrow(
+      "db down"
+    )
+  })
+
   it("falls back to the first customer when none has a subscription", async () => {
     db.user.findUnique.mockResolvedValue({
       email: "a@b.c",

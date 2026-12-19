@@ -117,11 +117,34 @@ export async function discoverAndLinkPaddleCustomer(
     linkedId = customers[0]!.id
   }
 
-  await prisma.user.update({
-    where: { id: userId },
-    data: { paddleCustomerId: linkedId },
-  })
+  await linkPaddleCustomerId(userId, linkedId)
   return linkedId
+}
+
+/**
+ * `paddleCustomerId` is unique. When another account already holds the id, fail
+ * with a stable error code instead of an opaque database error.
+ */
+async function linkPaddleCustomerId(
+  userId: string,
+  customerId: string
+): Promise<void> {
+  try {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { paddleCustomerId: customerId },
+    })
+  } catch (err) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      (err as { code: unknown }).code === "P2002"
+    ) {
+      throw new Error("paddle_customer_already_linked")
+    }
+    throw err
+  }
 }
 
 /**
@@ -176,10 +199,7 @@ export async function syncSubscriptionFromCheckoutTransaction(
 
   const customerId = tx.customerId
   if (customerId) {
-    await prisma.user.update({
-      where: { id: userId },
-      data: { paddleCustomerId: customerId },
-    })
+    await linkPaddleCustomerId(userId, customerId)
   }
 
   if (tx.subscriptionId) {

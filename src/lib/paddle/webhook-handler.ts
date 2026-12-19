@@ -81,6 +81,20 @@ async function resolveWebhookUser(
 }
 
 /**
+ * True when GDPR erasure already handled this Paddle customer. Erasure writes a
+ * `paddle_erasure` audit row keyed by the customer id, and that row outlives the
+ * deleted user, so it doubles as the record of erased customers.
+ */
+async function isErasedCustomer(customerId: unknown): Promise<boolean> {
+  if (typeof customerId !== "string" || !customerId) return false
+  const erased = await prisma.adminActivity.findFirst({
+    where: { action: "paddle_erasure", targetId: customerId },
+    select: { id: true },
+  })
+  return erased != null
+}
+
+/**
  * Subscription events carry no checkout transaction id, so they resolve through
  * the customer link that the checkout and transaction events establish. Until
  * that link exists the event fails and is retried by the reconcile cron.
@@ -173,6 +187,9 @@ export async function syncSubscriptionFromPaddleData(
 
   const userId = options?.userId ?? (await resolveUserIdForSubscription(d))
   if (!userId) {
+    // Account erasure cancels the subscription, so Paddle's follow-up events
+    // arrive for a customer that no longer links to anyone: nothing to sync.
+    if (await isErasedCustomer(d["customer_id"])) return
     throw new Error("subscription_webhook_missing_user")
   }
 
@@ -308,6 +325,7 @@ export async function handleTransactionCompleted(
     resolvedUserId = resolved.userId
   }
   if (!resolvedUserId) {
+    if (await isErasedCustomer(customerId)) return
     throw new Error("transaction_completed_missing_user")
   }
 

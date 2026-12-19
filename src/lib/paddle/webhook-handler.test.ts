@@ -119,6 +119,34 @@ describe("syncSubscriptionFromPaddleData", () => {
     expect(db.subscription.upsert).not.toHaveBeenCalled()
   })
 
+  it("drops a subscription event for a customer that GDPR erasure handled", async () => {
+    // Erasure cancels the subscription, then Paddle sends subscription.canceled.
+    db.user.findFirst.mockResolvedValue(null)
+    db.adminActivity.findFirst.mockResolvedValue({ id: "audit_1" })
+    await expect(
+      syncSubscriptionFromPaddleData(buildSubscriptionData())
+    ).resolves.toBeUndefined()
+    expect(db.adminActivity.findFirst).toHaveBeenCalledWith({
+      where: { action: "paddle_erasure", targetId: "ctm_1" },
+      select: { id: true },
+    })
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
+  it("keeps failing for retry when the unlinked customer was not erased", async () => {
+    db.user.findFirst.mockResolvedValue(null)
+    db.adminActivity.findFirst.mockResolvedValue(null)
+    await expect(
+      syncSubscriptionFromPaddleData(buildSubscriptionData())
+    ).rejects.toThrow("subscription_webhook_missing_user")
+    // Without a customer id there is nothing to match an erasure against.
+    await expect(
+      syncSubscriptionFromPaddleData(
+        buildSubscriptionData({ customer_id: undefined })
+      )
+    ).rejects.toThrow("subscription_webhook_missing_user")
+  })
+
   it("drops the event when another user already owns the customer", async () => {
     db.user.update.mockRejectedValue({ code: "P2002" })
     await expect(
@@ -553,6 +581,16 @@ describe("handleTransactionCompleted", () => {
 
   it("ignores non-object data", async () => {
     await handleTransactionCompleted("nope")
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
+  it("drops a transaction for a customer that GDPR erasure handled", async () => {
+    db.user.findFirst.mockResolvedValue(null)
+    db.paddleCheckoutTransaction.findUnique.mockResolvedValue(null)
+    db.adminActivity.findFirst.mockResolvedValue({ id: "audit_1" })
+    await expect(
+      handleTransactionCompleted(buildTransactionData({ custom_data: null }))
+    ).resolves.toBeUndefined()
     expect(db.subscription.upsert).not.toHaveBeenCalled()
   })
 

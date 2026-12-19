@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs"
 import { SubscriptionStatus } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { anonymiseCustomer, cancelSubscription } from "./client"
@@ -65,8 +66,12 @@ export async function erasePaddleDataForUser(userId: string): Promise<void> {
 
   try {
     await anonymiseCustomer(user.paddleCustomerId, placeholderEmail())
-  } catch {
-    // Best-effort; user row deletion still proceeds.
+  } catch (err) {
+    // Best-effort: erasure still proceeds, but the customer's email and name
+    // stay at Paddle until somebody anonymises them by hand.
+    Sentry.captureException(err, {
+      extra: { paddleCustomerId: user.paddleCustomerId },
+    })
   }
 
   // Stored webhook payloads hold the customer's email and name.

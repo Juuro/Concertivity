@@ -329,12 +329,18 @@ describe("runPaddleReconciliation", () => {
     expect(db.paddleWebhookEvent.update).not.toHaveBeenCalled()
   })
 
-  it("purges processed webhook payloads past the retention window", async () => {
+  it("purges processed events and exhausted dead letters past the retention window", async () => {
     await runPaddleReconciliation()
     expect(db.paddleWebhookEvent.deleteMany).toHaveBeenCalledWith({
       where: {
-        error: null,
-        processedAt: { not: null, lt: expect.any(Date) },
+        OR: [
+          { error: null, processedAt: { not: null, lt: expect.any(Date) } },
+          {
+            error: { not: null },
+            retryCount: { gte: 8 },
+            createdAt: { lt: expect.any(Date) },
+          },
+        ],
       },
     })
   })

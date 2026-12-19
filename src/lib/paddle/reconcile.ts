@@ -157,16 +157,21 @@ export async function runPaddleReconciliation(options?: {
     }
   }
 
-  // Payloads hold customer email and name: keep successfully processed events
-  // only as long as support and debugging need them. Failed rows stay.
+  // Payloads hold customer email and name: keep events only as long as support
+  // and debugging need them. Processed rows go after the window, and so do
+  // dead letters that used up their retries.
   try {
+    const cutoff = new Date(Date.now() - WEBHOOK_EVENT_RETENTION_MS)
     await prisma.paddleWebhookEvent.deleteMany({
       where: {
-        error: null,
-        processedAt: {
-          not: null,
-          lt: new Date(Date.now() - WEBHOOK_EVENT_RETENTION_MS),
-        },
+        OR: [
+          { error: null, processedAt: { not: null, lt: cutoff } },
+          {
+            error: { not: null },
+            retryCount: { gte: 8 },
+            createdAt: { lt: cutoff },
+          },
+        ],
       },
     })
   } catch {

@@ -44,6 +44,17 @@ function formatPaddleUnitPrice(
 
 const PLAN_ORDER: PaddlePlanKey[] = ["monthly", "yearly", "lifetime_beta"]
 
+const LABEL_CACHE_TTL_MS = 10 * 60 * 1000
+const labelCache = new Map<
+  string,
+  { at: number; labels: Partial<Record<PaddlePlanKey, string>> }
+>()
+
+/** Test hook: forget cached price labels. */
+export function resetPlanPriceLabelCacheForTests(): void {
+  labelCache.clear()
+}
+
 /**
  * Fetches each configured catalog price from Paddle for display on /pricing.
  * Returns empty object when Paddle is not configured or requests fail.
@@ -52,6 +63,12 @@ export async function getPlanPriceLabels(
   locale: string
 ): Promise<Partial<Record<PaddlePlanKey, string>>> {
   if (!tryGetPaddleEnvConfig()) return {}
+  // /pricing is public and dynamic: without a cache every visit would make up to
+  // three sequential Paddle calls.
+  const cached = labelCache.get(locale)
+  if (cached && Date.now() - cached.at < LABEL_CACHE_TTL_MS) {
+    return cached.labels
+  }
   const paddle = getPaddleApi()
   const out: Partial<Record<PaddlePlanKey, string>> = {}
 
@@ -73,6 +90,9 @@ export async function getPlanPriceLabels(
     }
   }
 
+  if (Object.keys(out).length > 0) {
+    labelCache.set(locale, { at: Date.now(), labels: out })
+  }
   return out
 }
 

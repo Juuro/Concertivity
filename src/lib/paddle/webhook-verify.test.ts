@@ -59,6 +59,23 @@ describe("verifyPaddleWebhookSignature", () => {
     expect(r.ok).toBe(true)
   })
 
+  it("accepts the event when any of several h1 values matches (secret rotation)", () => {
+    const body = '{"event":"test"}'
+    const ts = Math.floor(Date.now() / 1000)
+    const good = makeSignature(body, "new-secret", ts).split(";h1=")[1]
+    const stale = makeSignature(body, "old-secret", ts).split(";h1=")[1]
+    for (const header of [
+      `ts=${ts};h1=${good};h1=${stale}`,
+      `ts=${ts};h1=${stale};h1=${good}`,
+    ]) {
+      expect(verifyPaddleWebhookSignature(body, header, "new-secret").ok).toBe(
+        true,
+      )
+    }
+    const none = `ts=${ts};h1=${stale};h1=${"ab".repeat(32)}`
+    expect(verifyPaddleWebhookSignature(body, none, "new-secret").ok).toBe(false)
+  })
+
   it("rejects a signature computed with the wrong secret", () => {
     const body = '{"event":"test"}'
     const ts = Math.floor(Date.now() / 1000)

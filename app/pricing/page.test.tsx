@@ -103,6 +103,12 @@ describe("PricingPage trial plans", () => {
     expect(hint).not.toHaveBeenCalled()
   })
 
+  it("fetches no Paddle prices while the paywall flag is off", async () => {
+    vi.stubEnv("ENABLE_PAYWALL", "false")
+    expect((await viewProps()).priceLabels).toEqual({})
+    expect(labels).not.toHaveBeenCalled()
+  })
+
   it("offers the trial only on plans with a trial price", async () => {
     configured.mockImplementation((plan) => plan === "yearly")
     expect((await viewProps()).trialPlans).toEqual({

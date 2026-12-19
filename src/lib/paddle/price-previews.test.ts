@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { stubPaddleEnv } from "@/test-utils/paddle"
 import { getPaddleApi, rejectAfterMs } from "./client"
 import { resetPaddleConfigCacheForTests } from "./config"
-import { getPlanPriceLabel, getPlanPriceLabels } from "./price-previews"
+import {
+  getPlanPriceLabel,
+  getPlanPriceLabels,
+  resetPlanPriceLabelCacheForTests,
+} from "./price-previews"
 
 vi.mock("./client", () => ({
   getPaddleApi: vi.fn(),
@@ -29,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs()
   resetPaddleConfigCacheForTests()
+  resetPlanPriceLabelCacheForTests()
 })
 
 describe("getPlanPriceLabels", () => {
@@ -59,6 +64,22 @@ describe("getPlanPriceLabels", () => {
     getPrice.mockResolvedValue(price("499", "EUR"))
     const de = await getPlanPriceLabels("de-DE")
     expect(de.monthly).toMatch(/^4,99\s€$/)
+  })
+
+  it("serves repeat requests for a locale from cache", async () => {
+    getPrice.mockResolvedValue(price("499", "EUR"))
+    await getPlanPriceLabels("en-US")
+    await getPlanPriceLabels("en-US")
+    expect(getPrice).toHaveBeenCalledTimes(3)
+    await getPlanPriceLabels("de-DE")
+    expect(getPrice).toHaveBeenCalledTimes(6)
+  })
+
+  it("does not cache an empty result", async () => {
+    getPrice.mockRejectedValue(new Error("down"))
+    expect(await getPlanPriceLabels("en-US")).toEqual({})
+    getPrice.mockResolvedValue(price("499", "EUR"))
+    expect((await getPlanPriceLabels("en-US")).monthly).toBe("€4.99")
   })
 
   it("treats zero-decimal currencies as whole units", async () => {

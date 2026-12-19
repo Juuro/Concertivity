@@ -48,10 +48,13 @@ export default async function PricingPage() {
 
   const priceLocale = localeDe ? "de-DE" : "en-US"
   let priceLabels: Partial<Record<PaddlePlanKey, string>> = {}
-  try {
-    priceLabels = await getPlanPriceLabels(priceLocale)
-  } catch {
-    priceLabels = {}
+  // Prices come from Paddle, so they are only fetched while the paywall is on.
+  if (paywallEnabled) {
+    try {
+      priceLabels = await getPlanPriceLabels(priceLocale)
+    } catch {
+      priceLabels = {}
+    }
   }
 
   return (

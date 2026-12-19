@@ -434,6 +434,21 @@ function isUniqueViolation(err: unknown): boolean {
   )
 }
 
+// A row with no processedAt was inserted but never finished (crash or timeout
+// between insert and dispatch). Give a handler that is still running time to
+// finish before a redelivery runs the event again.
+const STUCK_EVENT_MIN_AGE_MS = 2 * 60 * 1000
+
+function needsReprocess(row: {
+  error: string | null
+  processedAt: Date | null
+  createdAt: Date
+}): boolean {
+  if (row.error) return true
+  if (row.processedAt) return false
+  return Date.now() - row.createdAt.getTime() >= STUCK_EVENT_MIN_AGE_MS
+}
+
 export async function processPaddleWebhookEvent(
   envelope: PaddleWebhookEnvelope
 ): Promise<{ duplicate: boolean }> {
@@ -458,9 +473,11 @@ export async function processPaddleWebhookEvent(
           eventType: true,
           payload: true,
           error: true,
+          processedAt: true,
+          createdAt: true,
         },
       })
-      if (stored?.error) {
+      if (stored && needsReprocess(stored)) {
         await reprocessWebhookEvent(stored)
       }
       return { duplicate: true }

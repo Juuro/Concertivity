@@ -778,6 +778,8 @@ describe("processPaddleWebhookEvent", () => {
       eventType: "subscription.created",
       payload: { data: buildSubscriptionData() },
       error: "boom",
+      processedAt: new Date(),
+      createdAt: new Date(),
     })
     const result = await processPaddleWebhookEvent(envelope)
     expect(result).toEqual({ duplicate: true })
@@ -796,6 +798,43 @@ describe("processPaddleWebhookEvent", () => {
       eventType: "subscription.created",
       payload: {},
       error: null,
+      processedAt: new Date(),
+      createdAt: new Date(Date.now() - 60 * 60 * 1000),
+    })
+    await processPaddleWebhookEvent(envelope)
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
+  it("runs a redelivered event again when its first attempt never finished", async () => {
+    db.paddleWebhookEvent.create.mockRejectedValue({ code: "P2002" })
+    db.paddleWebhookEvent.findFirst.mockResolvedValue({
+      id: "row_1",
+      eventId: "evt_1",
+      eventType: "subscription.created",
+      payload: { data: buildSubscriptionData() },
+      error: null,
+      processedAt: null,
+      createdAt: new Date(Date.now() - 10 * 60 * 1000),
+    })
+    const result = await processPaddleWebhookEvent(envelope)
+    expect(result).toEqual({ duplicate: true })
+    expect(db.subscription.upsert).toHaveBeenCalledTimes(1)
+    expect(db.paddleWebhookEvent.update).toHaveBeenLastCalledWith({
+      where: { id: "row_1" },
+      data: { processedAt: expect.any(Date), error: null },
+    })
+  })
+
+  it("leaves a recent unfinished event alone while its handler may still run", async () => {
+    db.paddleWebhookEvent.create.mockRejectedValue({ code: "P2002" })
+    db.paddleWebhookEvent.findFirst.mockResolvedValue({
+      id: "row_1",
+      eventId: "evt_1",
+      eventType: "subscription.created",
+      payload: { data: buildSubscriptionData() },
+      error: null,
+      processedAt: null,
+      createdAt: new Date(),
     })
     await processPaddleWebhookEvent(envelope)
     expect(db.subscription.upsert).not.toHaveBeenCalled()

@@ -281,6 +281,16 @@ export async function handleTransactionCompleted(data: unknown): Promise<void> {
   })
   if (existing?.status === SubscriptionStatus.LIFETIME) return
 
+  // The lifetime beta is invite-only. The checkout route enforces it, but a
+  // transaction can also be opened with Paddle.js directly, so the grant checks
+  // it again here. A user who was not invited gets nothing; retrying cannot
+  // change that, so the event is dropped instead of failing.
+  const invitee = await prisma.user.findUnique({
+    where: { id: resolvedUserId },
+    select: { lifetimeInvited: true },
+  })
+  if (!invitee?.lifetimeInvited) return
+
   const cfg = getPaddleEnvConfig()
   const now = new Date()
   if (cfg.lifetimeOfferDeadline && now > cfg.lifetimeOfferDeadline) {

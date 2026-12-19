@@ -447,6 +447,22 @@ describe("handleSubscriptionEvent", () => {
 })
 
 describe("handleTransactionCompleted", () => {
+  beforeEach(() => {
+    db.user.findUnique.mockResolvedValue({ lifetimeInvited: true })
+  })
+
+  it("does not grant lifetime access to a user who was not invited", async () => {
+    db.user.findUnique.mockResolvedValue({ lifetimeInvited: false })
+    await expect(
+      handleTransactionCompleted(buildTransactionData())
+    ).resolves.toBeUndefined()
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+    expect(db.subscription.count).not.toHaveBeenCalled()
+    db.user.findUnique.mockResolvedValue(null)
+    await handleTransactionCompleted(buildTransactionData())
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
   it("ignores non-object data", async () => {
     await handleTransactionCompleted("nope")
     expect(db.subscription.upsert).not.toHaveBeenCalled()
@@ -869,6 +885,7 @@ describe("processPaddleWebhookEvent", () => {
   })
 
   it("dispatches transaction and adjustment events", async () => {
+    db.user.findUnique.mockResolvedValue({ lifetimeInvited: true })
     await processPaddleWebhookEvent(
       buildWebhookEvent(
         "transaction.completed",

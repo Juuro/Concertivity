@@ -3,7 +3,10 @@ import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
-import { erasePaddleDataForUser } from "@/lib/paddle/gdpr"
+import {
+  erasePaddleDataForUser,
+  PaddleCancelFailedError,
+} from "@/lib/paddle/gdpr"
 
 export async function DELETE() {
   const session = await auth.api.getSession({
@@ -41,6 +44,18 @@ export async function DELETE() {
       { status: 200 }
     )
   } catch (error) {
+    if (error instanceof PaddleCancelFailedError) {
+      // Nothing was deleted: the subscription could not be cancelled, so the
+      // account stays until the user retries.
+      Sentry.captureException(error)
+      return NextResponse.json(
+        {
+          error:
+            "Your subscription could not be cancelled right now, so your account was not deleted. Please try again shortly.",
+        },
+        { status: 502 }
+      )
+    }
     Sentry.captureException(error)
     console.error("Error deleting user account:", error)
     return NextResponse.json(

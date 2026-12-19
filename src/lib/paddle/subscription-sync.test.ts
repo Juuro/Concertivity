@@ -144,6 +144,7 @@ describe("discoverAndLinkPaddleCustomer", () => {
   it("is null when Paddle has no customer for the email", async () => {
     db.user.findUnique.mockResolvedValue({
       email: "a@b.c",
+      emailVerified: true,
       paddleCustomerId: null,
     })
     listCustomers.mockResolvedValue([])
@@ -154,6 +155,7 @@ describe("discoverAndLinkPaddleCustomer", () => {
   it("links the first customer that has a subscription", async () => {
     db.user.findUnique.mockResolvedValue({
       email: "a@b.c",
+      emailVerified: true,
       paddleCustomerId: null,
     })
     listCustomers.mockResolvedValue([{ id: "ctm_a" }, { id: "ctm_b" }] as never)
@@ -170,6 +172,7 @@ describe("discoverAndLinkPaddleCustomer", () => {
   it("fails with a clear error when another account holds the customer", async () => {
     db.user.findUnique.mockResolvedValue({
       email: "a@b.c",
+      emailVerified: true,
       paddleCustomerId: null,
     })
     listCustomers.mockResolvedValue([{ id: "ctm_a" }] as never)
@@ -184,14 +187,37 @@ describe("discoverAndLinkPaddleCustomer", () => {
     )
   })
 
-  it("falls back to the first customer when none has a subscription", async () => {
+  it("links the only customer for the email when none has a subscription", async () => {
     db.user.findUnique.mockResolvedValue({
       email: "a@b.c",
+      emailVerified: true,
+      paddleCustomerId: null,
+    })
+    listCustomers.mockResolvedValue([{ id: "ctm_a" }] as never)
+    listSubs.mockResolvedValue([])
+    expect(await discoverAndLinkPaddleCustomer("user_1")).toBe("ctm_a")
+  })
+
+  it("does not guess between several customers without a subscription", async () => {
+    db.user.findUnique.mockResolvedValue({
+      email: "a@b.c",
+      emailVerified: true,
       paddleCustomerId: null,
     })
     listCustomers.mockResolvedValue([{ id: "ctm_a" }, { id: "ctm_b" }] as never)
     listSubs.mockResolvedValue([])
-    expect(await discoverAndLinkPaddleCustomer("user_1")).toBe("ctm_a")
+    expect(await discoverAndLinkPaddleCustomer("user_1")).toBeNull()
+    expect(db.user.update).not.toHaveBeenCalled()
+  })
+
+  it("never links by an unverified email", async () => {
+    db.user.findUnique.mockResolvedValue({
+      email: "a@b.c",
+      emailVerified: false,
+      paddleCustomerId: null,
+    })
+    expect(await discoverAndLinkPaddleCustomer("user_1")).toBeNull()
+    expect(listCustomers).not.toHaveBeenCalled()
   })
 })
 
@@ -461,6 +487,7 @@ describe("ensureSubscriptionSyncedFromPaddle", () => {
     db.user.findUnique.mockResolvedValue({
       paddleCustomerId: null,
       email: "a@b.c",
+      emailVerified: true,
       subscription: null,
     })
     listCustomers.mockResolvedValue([{ id: "ctm_new" }] as never)

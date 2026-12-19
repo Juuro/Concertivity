@@ -67,6 +67,13 @@ describe("GET /api/paddle/subscription", () => {
     })
   })
 
+  it("answers 502 instead of a bare 500 when loading the summary fails", async () => {
+    summary.mockRejectedValue(new Error("db down"))
+    const res = await get()
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: "subscription_unavailable" })
+  })
+
   it("formats amounts for German browsers", async () => {
     summary.mockResolvedValue(null)
     await get("", { "accept-language": "de-DE,de;q=0.9" })

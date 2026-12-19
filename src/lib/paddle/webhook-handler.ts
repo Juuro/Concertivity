@@ -484,6 +484,16 @@ export function redactWebhookPayload(payload: unknown): unknown {
   return copy
 }
 
+/** The Paddle customer an event is about, stored so erasure and export can find it. */
+function customerIdOfEnvelope(envelope: PaddleWebhookEnvelope): string | null {
+  const data = asRecord(envelope.data)
+  if (!data) return null
+  const id = envelope.event_type.startsWith("customer.")
+    ? data["id"]
+    : data["customer_id"]
+  return typeof id === "string" && id ? id : null
+}
+
 async function dispatch(envelope: PaddleWebhookEnvelope): Promise<void> {
   switch (envelope.event_type) {
     case "subscription.created":
@@ -538,6 +548,7 @@ export async function processPaddleWebhookEvent(
         eventId: envelope.event_id,
         eventType: envelope.event_type,
         payload,
+        customerId: customerIdOfEnvelope(envelope),
       },
     })
   } catch (err) {

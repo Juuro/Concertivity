@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
@@ -23,13 +24,21 @@ export async function GET(request: NextRequest) {
     request.nextUrl.searchParams.get("portal") === "false"
 
   const acceptLanguage = request.headers.get("accept-language") ?? ""
-  const summary = await getSubscriptionSummary(session.user.id, {
-    includePortalSession: !skipPortal,
-    locale: acceptLanguage.toLowerCase().includes("de") ? "de-DE" : "en-US",
-  })
-  if (!summary) {
-    return NextResponse.json({ subscription: null })
-  }
+  try {
+    const summary = await getSubscriptionSummary(session.user.id, {
+      includePortalSession: !skipPortal,
+      locale: acceptLanguage.toLowerCase().includes("de") ? "de-DE" : "en-US",
+    })
+    if (!summary) {
+      return NextResponse.json({ subscription: null })
+    }
 
-  return NextResponse.json({ subscription: summary })
+    return NextResponse.json({ subscription: summary })
+  } catch (error) {
+    Sentry.captureException(error)
+    return NextResponse.json(
+      { error: "subscription_unavailable" },
+      { status: 502 }
+    )
+  }
 }

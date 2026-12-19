@@ -329,6 +329,21 @@ describe("runPaddleReconciliation", () => {
     expect(db.paddleWebhookEvent.update).not.toHaveBeenCalled()
   })
 
+  it("purges processed webhook payloads past the retention window", async () => {
+    await runPaddleReconciliation()
+    expect(db.paddleWebhookEvent.deleteMany).toHaveBeenCalledWith({
+      where: {
+        error: null,
+        processedAt: { not: null, lt: expect.any(Date) },
+      },
+    })
+  })
+
+  it("does not fail the batch when the purge fails", async () => {
+    db.paddleWebhookEvent.deleteMany.mockRejectedValue(new Error("db down"))
+    await expect(runPaddleReconciliation()).resolves.toBeDefined()
+  })
+
   it("counts a failed retry and keeps going", async () => {
     db.paddleWebhookEvent.findMany.mockResolvedValue([
       { id: "e1" },

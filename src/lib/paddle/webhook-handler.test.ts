@@ -905,6 +905,7 @@ describe("processPaddleWebhookEvent", () => {
       data: expect.objectContaining({
         eventId: "evt_1",
         eventType: "subscription.created",
+        customerId: "ctm_1",
       }),
     })
     expect(db.subscription.upsert).toHaveBeenCalledTimes(1)

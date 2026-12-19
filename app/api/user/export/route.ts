@@ -81,21 +81,25 @@ export async function GET(request: NextRequest) {
 
     const subscriptionExport = await getSubscriptionExportData(userId)
 
-    const webhookCandidates = await prisma.paddleWebhookEvent.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 200,
-      select: { id: true, eventType: true, createdAt: true, payload: true },
-    })
-    const userIdMarker = `"user_id":"${userId}"`
-    const paddleWebhookSample = webhookCandidates
-      .filter((e) => JSON.stringify(e.payload).includes(userIdMarker))
-      .slice(0, 10)
-      .map((e) => ({
-        id: e.id,
-        eventType: e.eventType,
-        createdAt: e.createdAt.toISOString(),
-        payload: redactWebhookPayload(e.payload),
-      }))
+    const webhookEvents = user.paddleCustomerId
+      ? await prisma.paddleWebhookEvent.findMany({
+          where: { customerId: user.paddleCustomerId },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            eventType: true,
+            createdAt: true,
+            payload: true,
+          },
+        })
+      : []
+    const paddleWebhookSample = webhookEvents.map((e) => ({
+      id: e.id,
+      eventType: e.eventType,
+      createdAt: e.createdAt.toISOString(),
+      payload: redactWebhookPayload(e.payload),
+    }))
 
     // Resolve all unique supporting-act band IDs in a single batch query.
     const allSupportingActIds = new Set<string>()

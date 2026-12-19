@@ -26,6 +26,14 @@ async function cancelWithRetries(
   throw lastErr
 }
 
+/** Paddle would not cancel the subscription, so erasure stopped before any local change. */
+export class PaddleCancelFailedError extends Error {
+  constructor(cause: unknown) {
+    super("paddle_cancel_failed", { cause })
+    this.name = "PaddleCancelFailedError"
+  }
+}
+
 /**
  * GDPR Art. 17 — cancel Paddle subscriptions, anonymise customer, remove local mirror.
  */
@@ -47,8 +55,11 @@ export async function erasePaddleDataForUser(userId: string): Promise<void> {
   ) {
     try {
       await cancelWithRetries(sub.paddleSubscriptionId)
-    } catch {
-      // Continue with anonymisation — reconciliation may still see remote state.
+    } catch (cause) {
+      // Abort before touching anything local: the subscription may still bill at
+      // Paddle, and once the link is gone nothing here could find it again. The
+      // caller can retry the whole erasure.
+      throw new PaddleCancelFailedError(cause)
     }
   }
 
@@ -58,6 +69,10 @@ export async function erasePaddleDataForUser(userId: string): Promise<void> {
     // Best-effort; user row deletion still proceeds.
   }
 
+  // Stored webhook payloads hold the customer's email and name.
+  await prisma.paddleWebhookEvent.deleteMany({
+    where: { customerId: user.paddleCustomerId },
+  })
   await prisma.subscription.deleteMany({ where: { userId } })
   await prisma.user.update({
     where: { id: userId },

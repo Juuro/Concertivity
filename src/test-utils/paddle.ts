@@ -157,6 +157,7 @@ export function makePrismaMock() {
       "update",
       "findMany",
       "findFirst",
+      "deleteMany",
     ]),
     adminActivity: modelMock(["create", "findFirst"]),
     paddleCheckoutTransaction: modelMock(["create", "findUnique"]),

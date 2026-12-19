@@ -97,10 +97,12 @@ export async function discoverAndLinkPaddleCustomer(
 ): Promise<string | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { email: true, paddleCustomerId: true },
+    select: { email: true, emailVerified: true, paddleCustomerId: true },
   })
   if (!user) return null
   if (user.paddleCustomerId) return user.paddleCustomerId
+  // Linking goes by email alone, so only an address the user has proven is theirs.
+  if (!user.emailVerified) return null
 
   const customers = await listCustomersByEmail(user.email)
   if (customers.length === 0) return null
@@ -114,6 +116,9 @@ export async function discoverAndLinkPaddleCustomer(
     }
   }
   if (!linkedId) {
+    // No subscription to go by (for example a one-time purchase). Link only when
+    // the email names exactly one customer: never guess between several.
+    if (customers.length !== 1) return null
     linkedId = customers[0]!.id
   }
 
@@ -287,7 +292,9 @@ export async function syncBillingForUser(
 ): Promise<boolean> {
   if (transactionId) {
     try {
-      if (await syncSubscriptionFromCheckoutTransaction(userId, transactionId)) {
+      if (
+        await syncSubscriptionFromCheckoutTransaction(userId, transactionId)
+      ) {
         return true
       }
       // The transaction can still be billed/ready right after the overlay

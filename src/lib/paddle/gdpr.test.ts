@@ -3,7 +3,11 @@ import { SubscriptionStatus } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import type { PrismaMock } from "@/test-utils/paddle"
 import { anonymiseCustomer, cancelSubscription } from "./client"
-import { erasePaddleDataForUser, getSubscriptionExportData } from "./gdpr"
+import {
+  erasePaddleDataForUser,
+  getSubscriptionExportData,
+  PaddleCancelFailedError,
+} from "./gdpr"
 
 vi.mock("@/lib/prisma", async () => {
   const { makePrismaMock } = await import("@/test-utils/paddle")
@@ -148,13 +152,29 @@ describe("erasePaddleDataForUser", () => {
     expect(anonymise).toHaveBeenCalledTimes(1)
   })
 
-  it("retries a failing cancellation up to three times, then still erases", async () => {
+  it("retries a failing cancellation up to three times, then aborts without touching anything", async () => {
     withPaddleUser(activeSub)
     cancel.mockRejectedValue(new Error("5xx"))
-    await erase()
+    const p = erasePaddleDataForUser("user_1")
+    const assertion = expect(p).rejects.toThrow(PaddleCancelFailedError)
+    await vi.runAllTimersAsync()
+    await assertion
     expect(cancel).toHaveBeenCalledTimes(3)
-    expect(anonymise).toHaveBeenCalledTimes(1)
-    expect(deleteMany).toHaveBeenCalledTimes(1)
+    // The subscription may still bill, so the link to it must survive.
+    expect(anonymise).not.toHaveBeenCalled()
+    expect(deleteMany).not.toHaveBeenCalled()
+    expect(db.paddleWebhookEvent.deleteMany).not.toHaveBeenCalled()
+    expect(db.user.update).not.toHaveBeenCalled()
+    expect(db.adminActivity.create).not.toHaveBeenCalled()
+  })
+
+  it("deletes the stored webhook payloads of the customer", async () => {
+    withPaddleUser(activeSub)
+    cancel.mockResolvedValue({} as never)
+    await erase()
+    expect(db.paddleWebhookEvent.deleteMany).toHaveBeenCalledWith({
+      where: { customerId: "ctm_1" },
+    })
   })
 
   it("stops retrying after a successful attempt", async () => {

@@ -51,6 +51,9 @@ function differs(local: Date | null | undefined, remote: Date | null) {
   return (local?.getTime() ?? null) !== (remote?.getTime() ?? null)
 }
 
+/** Processed webhook payloads are purged after this long (90 days). */
+const WEBHOOK_EVENT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
+
 export async function runPaddleReconciliation(options?: {
   maxUsers?: number
   maxDeadLetters?: number
@@ -152,6 +155,22 @@ export async function runPaddleReconciliation(options?: {
         },
       })
     }
+  }
+
+  // Payloads hold customer email and name: keep successfully processed events
+  // only as long as support and debugging need them. Failed rows stay.
+  try {
+    await prisma.paddleWebhookEvent.deleteMany({
+      where: {
+        error: null,
+        processedAt: {
+          not: null,
+          lt: new Date(Date.now() - WEBHOOK_EVENT_RETENTION_MS),
+        },
+      },
+    })
+  } catch {
+    // Retention is housekeeping and must not fail the cron batch.
   }
 
   return {

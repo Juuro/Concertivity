@@ -272,10 +272,12 @@ export async function syncBillingForUser(
 ): Promise<boolean> {
   if (transactionId) {
     try {
-      return await syncSubscriptionFromCheckoutTransaction(
-        userId,
-        transactionId
-      )
+      if (await syncSubscriptionFromCheckoutTransaction(userId, transactionId)) {
+        return true
+      }
+      // The transaction can still be billed/ready right after the overlay
+      // closes: fall through to the customer's subscriptions instead of
+      // reporting "not paid" and stopping.
     } catch {
       // Fall through to customer discovery when transaction lookup fails.
     }

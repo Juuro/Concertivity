@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { getSubscriptionSummary } from "@/lib/paddle/entitlement"
+import { FEATURE_FLAGS, isFeatureEnabled } from "@/utils/featureFlags"
 
 export const runtime = "nodejs"
 
 export async function GET(request: NextRequest) {
+  if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_PAYWALL, false)) {
+    return NextResponse.json({ subscription: null })
+  }
+
   const session = await auth.api.getSession({
     headers: await headers(),
   })

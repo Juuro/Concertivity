@@ -490,6 +490,23 @@ describe("syncBillingForUser", () => {
     expect(await syncBillingForUser("user_1", "txn_1")).toBe(true)
   })
 
+  it("falls back to the customer's subscriptions while the transaction is not paid yet", async () => {
+    getTx.mockResolvedValue({
+      status: "billed",
+      customerId: "ctm_1",
+      subscriptionId: null,
+      customData: { user_id: "user_1" },
+      items: [],
+    } as never)
+    db.user.findUnique.mockResolvedValue({
+      email: "a@b.c",
+      paddleCustomerId: "ctm_1",
+    })
+    listSubs.mockResolvedValue([remote()])
+    expect(await syncBillingForUser("user_1", "txn_1")).toBe(true)
+    expect(listSubs).toHaveBeenCalledWith("ctm_1")
+  })
+
   it("syncs through the customer when no transaction is given", async () => {
     db.user.findUnique.mockResolvedValue({
       email: "a@b.c",

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { NextRequest } from "next/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { auth } from "@/lib/auth"
 import { getSubscriptionSummary } from "@/lib/paddle/entitlement"
 import { makeSession } from "@/test-utils/paddle"
@@ -24,10 +24,24 @@ const get = (query = "", headers: Record<string, string> = {}) =>
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.stubEnv("ENABLE_PAYWALL", "true")
   getSession.mockResolvedValue(makeSession())
 })
 
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
 describe("GET /api/paddle/subscription", () => {
+  it("returns null without syncing when the paywall is off", async () => {
+    vi.stubEnv("ENABLE_PAYWALL", "false")
+    const res = await get()
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ subscription: null })
+    expect(getSession).not.toHaveBeenCalled()
+    expect(summary).not.toHaveBeenCalled()
+  })
+
   it("rejects unauthenticated requests", async () => {
     getSession.mockResolvedValue(null)
     const res = await get()

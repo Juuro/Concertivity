@@ -116,6 +116,14 @@ describe("POST /api/paddle/checkout", () => {
     expect(createTx).not.toHaveBeenCalled()
   })
 
+  it("answers 502 instead of an unhandled 500 when the access check fails", async () => {
+    superfan.mockRejectedValue(new Error("db down"))
+    const res = await post({ planKey: "monthly" })
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: "checkout_failed" })
+    expect(createTx).not.toHaveBeenCalled()
+  })
+
   it("creates a monthly transaction for the session user only", async () => {
     const res = await post({ planKey: "monthly", userId: "attacker" })
     expect(res.status).toBe(200)

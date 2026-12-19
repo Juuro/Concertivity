@@ -21,7 +21,8 @@ export default async function PricingPage() {
 
   const session = await auth.api.getSession({ headers: hdrs })
   let billing: { planKey: string | null; isPremium: boolean } | null = null
-  if (session?.user) {
+  // The billing hint can call Paddle, so it never runs with the paywall off.
+  if (paywallEnabled && session?.user) {
     try {
       billing = await getPricingBillingHint(session.user.id)
     } catch {

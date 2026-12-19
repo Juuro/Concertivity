@@ -63,51 +63,55 @@ export async function POST(request: NextRequest) {
   const planKey = parsed.data.planKey
   const userId = session.user.id
 
-  if (await isUserSuperfan(userId)) {
-    return NextResponse.json({ error: "already_subscribed" }, { status: 409 })
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { paddleCustomerId: true, currency: true, lifetimeInvited: true },
-  })
-
-  if (planKey === "lifetime_beta") {
-    // The lifetime beta is invite-only: an admin sets `lifetimeInvited`.
-    if (!user?.lifetimeInvited) {
-      return NextResponse.json(
-        { error: "lifetime_invite_only" },
-        { status: 403 }
-      )
+  // Every lookup below can fail (database, Paddle): answer with the same
+  // checkout_failed body instead of an unhandled 500.
+  try {
+    if (await isUserSuperfan(userId)) {
+      return NextResponse.json({ error: "already_subscribed" }, { status: 409 })
     }
-    if (!isLifetimeOfferOpen()) {
-      return NextResponse.json(
-        { error: "lifetime_offer_closed" },
-        { status: 400 }
-      )
-    }
-    if (cfg.lifetimeOfferSeatCap != null) {
-      const sold = await prisma.subscription.count({
-        where: {
-          status: SubscriptionStatus.LIFETIME,
-          planKey: "lifetime_beta",
-        },
-      })
-      if (sold >= cfg.lifetimeOfferSeatCap) {
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { paddleCustomerId: true, currency: true, lifetimeInvited: true },
+    })
+
+    if (planKey === "lifetime_beta") {
+      // The lifetime beta is invite-only: an admin sets `lifetimeInvited`.
+      if (!user?.lifetimeInvited) {
         return NextResponse.json(
-          { error: "lifetime_sold_out" },
+          { error: "lifetime_invite_only" },
+          { status: 403 }
+        )
+      }
+      if (!isLifetimeOfferOpen()) {
+        return NextResponse.json(
+          { error: "lifetime_offer_closed" },
           { status: 400 }
         )
       }
+      if (cfg.lifetimeOfferSeatCap != null) {
+        const sold = await prisma.subscription.count({
+          where: {
+            status: SubscriptionStatus.LIFETIME,
+            planKey: "lifetime_beta",
+          },
+        })
+        if (sold >= cfg.lifetimeOfferSeatCap) {
+          return NextResponse.json(
+            { error: "lifetime_sold_out" },
+            { status: 400 }
+          )
+        }
+      }
     }
-  }
 
-  // The trial is a property of the Paddle price, so eligibility picks the price.
-  // Eligibility is decided here from the session user; the client cannot claim it.
-  const trialPriceId = getTrialPriceIdForPlan(planKey)
-  const useTrial = trialPriceId !== null && (await getTrialEligibility(userId))
-  const priceId = useTrial ? trialPriceId : getPriceIdForPlan(planKey)
-  try {
+    // The trial is a property of the Paddle price, so eligibility picks the price.
+    // Eligibility is decided here from the session user; the client cannot claim it.
+    const trialPriceId = getTrialPriceIdForPlan(planKey)
+    const useTrial =
+      trialPriceId !== null && (await getTrialEligibility(userId))
+    const priceId = useTrial ? trialPriceId : getPriceIdForPlan(planKey)
+
     const tx = await createCheckoutTransaction({
       items: [{ priceId, quantity: 1 }],
       customerId: user?.paddleCustomerId ?? undefined,

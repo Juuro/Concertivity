@@ -51,6 +51,25 @@ describe("isUserSuperfan", () => {
     expect(await isUserSuperfan("user_1")).toBe(expected)
   })
 
+  it("answers from local state when the Paddle refresh fails", async () => {
+    // Paddle down, or `paddle_customer_already_linked` from email discovery.
+    ensureSynced.mockRejectedValue(new Error("paddle_customer_already_linked"))
+    db.subscription.findUnique.mockResolvedValue({
+      status: SubscriptionStatus.ACTIVE,
+    })
+    expect(await isUserSuperfan("user_1")).toBe(true)
+    db.subscription.findUnique.mockResolvedValue(null)
+    expect(await isUserSuperfan("user_1")).toBe(false)
+  })
+
+  it("keeps the billing hint and summary readable when the refresh fails", async () => {
+    ensureSynced.mockRejectedValue(new Error("Paddle is down"))
+    db.subscription.findUnique.mockResolvedValue(null)
+    expect(await getPricingBillingHint("user_1")).toBeNull()
+    db.user.findUnique.mockResolvedValue(null)
+    expect(await getSubscriptionSummary("user_1")).toBeNull()
+  })
+
   it("is false without a subscription row", async () => {
     db.subscription.findUnique.mockResolvedValue(null)
     expect(await isUserSuperfan("user_1")).toBe(false)

@@ -24,8 +24,22 @@ function planKeyForSubscriptionRow(sub: {
   return null
 }
 
+/**
+ * Best-effort refresh from Paddle before a read. A Paddle outage, or an email
+ * that matches a customer another account already linked
+ * (`paddle_customer_already_linked`), must not fail the read: the local rows
+ * are the source of truth and are answered as they are.
+ */
+async function refreshFromPaddle(userId: string): Promise<void> {
+  try {
+    await ensureSubscriptionSyncedFromPaddle(userId)
+  } catch {
+    // Fall back to local state.
+  }
+}
+
 export async function isUserSuperfan(userId: string): Promise<boolean> {
-  await ensureSubscriptionSyncedFromPaddle(userId)
+  await refreshFromPaddle(userId)
   const sub = await prisma.subscription.findUnique({
     where: { userId },
     select: { status: true },
@@ -54,7 +68,7 @@ export async function getPricingBillingHint(userId: string): Promise<{
   planKey: string | null
   isPremium: boolean
 } | null> {
-  await ensureSubscriptionSyncedFromPaddle(userId)
+  await refreshFromPaddle(userId)
   const sub = await prisma.subscription.findUnique({
     where: { userId },
     select: { planKey: true, status: true, paddlePriceId: true },
@@ -70,7 +84,7 @@ export async function getSubscriptionSummary(
   userId: string,
   options?: { includePortalSession?: boolean; locale?: string }
 ): Promise<SubscriptionSummary | null> {
-  await ensureSubscriptionSyncedFromPaddle(userId)
+  await refreshFromPaddle(userId)
   const includePortal = options?.includePortalSession !== false
   const user = await prisma.user.findUnique({
     where: { id: userId },

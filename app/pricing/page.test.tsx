@@ -97,6 +97,12 @@ describe("PricingPage trial plans", () => {
     })
   })
 
+  it("makes no billing lookup while the paywall flag is off", async () => {
+    vi.stubEnv("ENABLE_PAYWALL", "false")
+    expect((await viewProps()).billing).toBeNull()
+    expect(hint).not.toHaveBeenCalled()
+  })
+
   it("offers the trial only on plans with a trial price", async () => {
     configured.mockImplementation((plan) => plan === "yearly")
     expect((await viewProps()).trialPlans).toEqual({

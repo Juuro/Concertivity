@@ -88,6 +88,7 @@ export function buildAdjustmentData(
     action: "refund",
     status: "approved",
     customer_id: "ctm_1",
+    transaction_id: "txn_life",
     items: [{ type: "full" }],
     ...overrides,
   }

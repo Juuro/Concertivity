@@ -11,6 +11,7 @@ import {
   stubPaddleEnv,
   type PrismaMock,
 } from "@/test-utils/paddle"
+import { getTransaction } from "./client"
 import { resetPaddleConfigCacheForTests } from "./config"
 import {
   handleAdjustmentCreated,
@@ -27,7 +28,10 @@ vi.mock("@/lib/prisma", async () => {
   return { prisma: makePrismaMock() }
 })
 
+vi.mock("./client", () => ({ getTransaction: vi.fn() }))
+
 const db = prisma as unknown as PrismaMock
+const getTx = vi.mocked(getTransaction)
 
 function lastUpsert(): {
   create: Record<string, unknown>
@@ -567,6 +571,21 @@ describe("handleTransactionCompleted", () => {
     expect(db.subscription.upsert).not.toHaveBeenCalled()
   })
 
+  it("drops a lifetime grant for an erased user without a customer link", async () => {
+    db.subscription.upsert.mockRejectedValue({ code: "P2003" })
+    await expect(
+      handleTransactionCompleted(
+        buildTransactionData({ customer_id: undefined })
+      )
+    ).resolves.toBeUndefined()
+    db.subscription.upsert.mockRejectedValue(new Error("db down"))
+    await expect(
+      handleTransactionCompleted(
+        buildTransactionData({ customer_id: undefined })
+      )
+    ).rejects.toThrow("db down")
+  })
+
   it("accepts a lifetime purchase while seats remain", async () => {
     vi.stubEnv("LIFETIME_OFFER_SEAT_CAP", "10")
     db.subscription.count.mockResolvedValue(9)
@@ -582,7 +601,30 @@ describe("handleAdjustmentCreated", () => {
       id: "sub_row",
       status: SubscriptionStatus.LIFETIME,
     })
+    getTx.mockResolvedValue({
+      items: [{ price: { id: "pri_lifetime" } }],
+    } as never)
   }
+
+  it("keeps lifetime access when the refunded transaction is not the lifetime purchase", async () => {
+    lifetimeUser()
+    getTx.mockResolvedValue({
+      items: [{ price: { id: "pri_monthly" } }, { price: null }],
+    } as never)
+    await handleAdjustmentCreated(buildAdjustmentData())
+    expect(getTx).toHaveBeenCalledWith("txn_life")
+    expect(db.subscription.update).not.toHaveBeenCalled()
+    expect(db.adminActivity.create).not.toHaveBeenCalled()
+  })
+
+  it("keeps lifetime access when the adjustment names no transaction", async () => {
+    lifetimeUser()
+    await handleAdjustmentCreated(
+      buildAdjustmentData({ transaction_id: undefined })
+    )
+    expect(getTx).not.toHaveBeenCalled()
+    expect(db.subscription.update).not.toHaveBeenCalled()
+  })
 
   it("ignores non-object data and unapproved adjustments", async () => {
     await handleAdjustmentCreated(null)
@@ -801,6 +843,9 @@ describe("processPaddleWebhookEvent", () => {
       id: "sub_row",
       status: SubscriptionStatus.LIFETIME,
     })
+    getTx.mockResolvedValue({
+      items: [{ price: { id: "pri_lifetime" } }],
+    } as never)
     await processPaddleWebhookEvent(
       buildWebhookEvent(
         "adjustment.created",

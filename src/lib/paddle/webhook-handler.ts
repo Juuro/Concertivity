@@ -4,6 +4,7 @@ import {
 } from "@/lib/validations/paddle"
 import { prisma } from "@/lib/prisma"
 import { Prisma, SubscriptionStatus } from "@/generated/prisma/client"
+import { getTransaction } from "./client"
 import { getPlanForPriceId, getPaddleEnvConfig } from "./config"
 
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -286,36 +287,42 @@ export async function handleTransactionCompleted(data: unknown): Promise<void> {
     throw new Error("lifetime_offer_deadline_passed")
   }
 
-  await prisma.$transaction(async (tx) => {
-    if (cfg.lifetimeOfferSeatCap != null) {
-      const count = await tx.subscription.count({
-        where: {
+  try {
+    await prisma.$transaction(async (tx) => {
+      if (cfg.lifetimeOfferSeatCap != null) {
+        const count = await tx.subscription.count({
+          where: {
+            status: SubscriptionStatus.LIFETIME,
+            planKey: "lifetime_beta",
+          },
+        })
+        if (count >= cfg.lifetimeOfferSeatCap) {
+          throw new Error("lifetime_offer_seat_cap_reached")
+        }
+      }
+
+      await tx.subscription.upsert({
+        where: { userId: resolvedUserId },
+        create: {
+          userId: resolvedUserId,
           status: SubscriptionStatus.LIFETIME,
+          paddleSubscriptionId: null,
+          paddlePriceId: priceId,
           planKey: "lifetime_beta",
         },
+        update: {
+          status: SubscriptionStatus.LIFETIME,
+          paddlePriceId: priceId,
+          planKey: "lifetime_beta",
+          paddleSubscriptionId: null,
+        },
       })
-      if (count >= cfg.lifetimeOfferSeatCap) {
-        throw new Error("lifetime_offer_seat_cap_reached")
-      }
-    }
-
-    await tx.subscription.upsert({
-      where: { userId: resolvedUserId },
-      create: {
-        userId: resolvedUserId,
-        status: SubscriptionStatus.LIFETIME,
-        paddleSubscriptionId: null,
-        paddlePriceId: priceId,
-        planKey: "lifetime_beta",
-      },
-      update: {
-        status: SubscriptionStatus.LIFETIME,
-        paddlePriceId: priceId,
-        planKey: "lifetime_beta",
-        paddleSubscriptionId: null,
-      },
     })
-  })
+  } catch (err) {
+    // The account was erased after Paddle queued this event: nothing to grant.
+    if (prismaErrorCode(err) === "P2003") return
+    throw err
+  }
 }
 
 export async function handleAdjustmentCreated(data: unknown): Promise<void> {
@@ -353,6 +360,18 @@ export async function handleAdjustmentCreated(data: unknown): Promise<void> {
       }))
 
   if (!isFullRefund) return
+
+  // Only a refund of the lifetime purchase itself revokes the grant. A refund
+  // of an older recurring transaction by the same customer must not.
+  const transactionId =
+    typeof d["transaction_id"] === "string" ? d["transaction_id"] : null
+  if (!transactionId) return
+  const refunded = await getTransaction(transactionId)
+  const refundsLifetime = refunded.items.some((it) => {
+    const priceId = it.price?.id
+    return priceId ? getPlanForPriceId(priceId) === "lifetime_beta" : false
+  })
+  if (!refundsLifetime) return
 
   await prisma.subscription.update({
     where: { userId: user.id },

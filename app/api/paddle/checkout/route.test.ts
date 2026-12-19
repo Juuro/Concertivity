@@ -143,6 +143,20 @@ describe("POST /api/paddle/checkout", () => {
     })
   })
 
+  it("answers 409 when another account already holds the Paddle customer", async () => {
+    db.user.findUnique.mockResolvedValue({ paddleCustomerId: null })
+    createTx.mockResolvedValue({
+      id: "txn_3",
+      customerId: "ctm_taken",
+    } as never)
+    db.user.update.mockRejectedValue({ code: "P2002" })
+    const res = await post({ planKey: "monthly" })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({
+      error: "paddle_customer_already_linked",
+    })
+  })
+
   it("does not rewrite an unchanged customer or one that is missing", async () => {
     db.user.findUnique.mockResolvedValue({ paddleCustomerId: "ctm_1" })
     await post({ planKey: "monthly" })

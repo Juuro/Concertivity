@@ -116,10 +116,26 @@ export async function POST(request: NextRequest) {
 
     const customerId = tx.customerId
     if (customerId && customerId !== user?.paddleCustomerId) {
-      await prisma.user.update({
-        where: { id: userId },
-        data: { paddleCustomerId: customerId },
-      })
+      try {
+        await prisma.user.update({
+          where: { id: userId },
+          data: { paddleCustomerId: customerId },
+        })
+      } catch (err) {
+        // Another account already holds this Paddle customer.
+        if (
+          typeof err === "object" &&
+          err !== null &&
+          "code" in err &&
+          (err as { code: unknown }).code === "P2002"
+        ) {
+          return NextResponse.json(
+            { error: "paddle_customer_already_linked" },
+            { status: 409 }
+          )
+        }
+        throw err
+      }
     }
 
     return NextResponse.json({ transactionId: tx.id, trial: useTrial })

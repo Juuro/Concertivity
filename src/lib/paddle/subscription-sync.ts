@@ -193,6 +193,16 @@ export async function syncSubscriptionFromCheckoutTransaction(
   if (customUserId !== userId) {
     throw new Error("transaction_user_mismatch")
   }
+  // custom_data is client-supplied (Paddle.js accepts any), so it only names the
+  // user. Linking a customer also requires that /api/paddle/checkout created
+  // this transaction for this user, the same rule the webhook applies.
+  const created = await prisma.paddleCheckoutTransaction.findUnique({
+    where: { transactionId },
+    select: { userId: true },
+  })
+  if (created?.userId !== userId) {
+    throw new Error("transaction_user_mismatch")
+  }
   if (!transactionIsPaid(tx.status)) {
     return false
   }

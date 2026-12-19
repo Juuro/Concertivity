@@ -328,6 +328,9 @@ export async function handleTransactionCompleted(
     if (await isErasedCustomer(customerId)) return
     throw new Error("transaction_completed_missing_user")
   }
+  // A late event must not store an erased customer id on a user again, even when
+  // the user still resolves (for example through a checkout-created transaction).
+  if (await isErasedCustomer(customerId)) return
 
   if (customerId && !(await linkPaddleCustomer(resolvedUserId, customerId))) {
     return

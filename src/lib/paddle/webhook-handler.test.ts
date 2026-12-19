@@ -594,6 +594,17 @@ describe("handleTransactionCompleted", () => {
     expect(db.subscription.upsert).not.toHaveBeenCalled()
   })
 
+  it("does not relink an erased customer even for a verified claim", async () => {
+    // The transaction row still names user_1, so the user resolves, but erasure
+    // already handled this customer: a late event must not store its id again.
+    db.adminActivity.findFirst.mockResolvedValue({ id: "audit_1" })
+    await expect(
+      handleTransactionCompleted(buildTransactionData())
+    ).resolves.toBeUndefined()
+    expect(db.user.update).not.toHaveBeenCalled()
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
   it("throws when no user can be resolved", async () => {
     db.user.findFirst.mockResolvedValue(null)
     await expect(

@@ -49,6 +49,10 @@ const remote = (o: Record<string, unknown> = {}) =>
 
 beforeEach(() => {
   vi.resetAllMocks()
+  // By default /api/paddle/checkout created every transaction for user_1.
+  db.paddleCheckoutTransaction.findUnique.mockResolvedValue({
+    userId: "user_1",
+  })
 })
 
 describe("paddleSubscriptionRemoteToSyncData", () => {
@@ -263,6 +267,29 @@ describe("syncSubscriptionFromCheckoutTransaction", () => {
       syncSubscriptionFromCheckoutTransaction("user_1", "txn_1")
     ).rejects.toThrow("transaction_user_mismatch")
     expect(db.user.update).not.toHaveBeenCalled()
+  })
+
+  it("refuses a transaction that checkout did not create for this user", async () => {
+    // custom_data names the user, but it is client-supplied: a transaction opened
+    // directly with Paddle.js must not link a customer of the caller's choosing.
+    getTx.mockResolvedValue(tx())
+    db.paddleCheckoutTransaction.findUnique.mockResolvedValue(null)
+    await expect(
+      syncSubscriptionFromCheckoutTransaction("user_1", "txn_1")
+    ).rejects.toThrow("transaction_user_mismatch")
+    db.paddleCheckoutTransaction.findUnique.mockResolvedValue({
+      userId: "someone_else",
+    })
+    await expect(
+      syncSubscriptionFromCheckoutTransaction("user_1", "txn_1")
+    ).rejects.toThrow("transaction_user_mismatch")
+    expect(db.paddleCheckoutTransaction.findUnique).toHaveBeenCalledWith({
+      where: { transactionId: "txn_1" },
+      select: { userId: true },
+    })
+    expect(db.user.update).not.toHaveBeenCalled()
+    expect(getSub).not.toHaveBeenCalled()
+    expect(handleTx).not.toHaveBeenCalled()
   })
 
   it("refuses a transaction without a user id in its custom data", async () => {

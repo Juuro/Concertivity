@@ -129,7 +129,19 @@ describe("runPaddleReconciliation", () => {
         },
       },
     })
-    expect(syncData).toHaveBeenCalledWith({ synced: true })
+    expect(syncData).toHaveBeenCalledWith(
+      { synced: true },
+      { userId: "user_1" }
+    )
+  })
+
+  it("does not audit a drift whose sync failed", async () => {
+    db.subscription.findMany.mockResolvedValue([localSub()])
+    paddleGet.mockResolvedValue({ id: "sub_1", status: "canceled" })
+    syncData.mockRejectedValue(new Error("sync failed"))
+    const result = await runPaddleReconciliation()
+    expect(result.drifts).toBe(0)
+    expect(db.adminActivity.create).not.toHaveBeenCalled()
   })
 
   it.each(["trialing", "active", "past_due", "paused", "canceled"])(

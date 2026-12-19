@@ -100,6 +100,13 @@ export async function runPaddleReconciliation(options?: {
       if (differs(sub.cancelScheduledFor, remoteCancelAt))
         fields.push("cancelScheduledFor")
       if (fields.length > 0) {
+        // Sync as the row's owner: the remote custom_data is not authoritative.
+        // The audit row follows a successful sync, so a failing sync is not
+        // logged as the same drift on every run.
+        await syncSubscriptionFromPaddleData(
+          paddleSubscriptionRemoteToSyncData(remote),
+          { userId: sub.userId }
+        )
         drifts += 1
         await prisma.adminActivity.create({
           data: {
@@ -119,9 +126,6 @@ export async function runPaddleReconciliation(options?: {
             },
           },
         })
-        await syncSubscriptionFromPaddleData(
-          paddleSubscriptionRemoteToSyncData(remote)
-        )
       }
     } catch {
       // Per-user failure is non-fatal for the cron batch.

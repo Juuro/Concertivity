@@ -45,18 +45,54 @@ function mapPaddleSubscriptionStatus(
   }
 }
 
-async function resolveUserIdForSubscription(
-  data: Record<string, unknown>
-): Promise<string | null> {
-  const fromCustom = readUserIdFromCustomData(data["custom_data"])
-  if (fromCustom) return fromCustom
-  const customerId = data["customer_id"]
-  if (typeof customerId !== "string") return null
-  const user = await prisma.user.findFirst({
+type ResolvedWebhookUser =
+  | { userId: string; conflict?: false }
+  | { userId: null; conflict: boolean }
+
+/**
+ * Finds the user an event belongs to. `custom_data.user_id` is client-supplied
+ * (Paddle.js accepts arbitrary custom data), so it is trusted only when the
+ * user has no Paddle customer yet or already owns this event's customer.
+ * Otherwise the customer's owner wins; with no owner the claim is a conflict
+ * and the event must be dropped, never linked.
+ */
+async function resolveWebhookUser(
+  customData: unknown,
+  customerId: string | null
+): Promise<ResolvedWebhookUser> {
+  const claimed = readUserIdFromCustomData(customData)
+  let conflict = false
+  if (claimed) {
+    if (!customerId) return { userId: claimed }
+    const claimant = await prisma.user.findUnique({
+      where: { id: claimed },
+      select: { paddleCustomerId: true },
+    })
+    // A missing user is an erased account: the caller drops the event.
+    if (
+      !claimant ||
+      !claimant.paddleCustomerId ||
+      claimant.paddleCustomerId === customerId
+    ) {
+      return { userId: claimed }
+    }
+    conflict = true
+  }
+  if (!customerId) return { userId: null, conflict: false }
+  const owner = await prisma.user.findFirst({
     where: { paddleCustomerId: customerId },
     select: { id: true },
   })
-  return user?.id ?? null
+  return owner ? { userId: owner.id } : { userId: null, conflict }
+}
+
+async function resolveUserIdForSubscription(
+  data: Record<string, unknown>
+): Promise<ResolvedWebhookUser> {
+  return resolveWebhookUser(
+    data["custom_data"],
+    typeof data["customer_id"] === "string" ? data["customer_id"] : null
+  )
 }
 
 function firstRecurringPriceId(data: Record<string, unknown>): string | null {
@@ -134,7 +170,13 @@ export async function syncSubscriptionFromPaddleData(
   const d = asRecord(data)
   if (!d) return
 
-  const userId = options?.userId ?? (await resolveUserIdForSubscription(d))
+  let userId = options?.userId ?? null
+  if (!userId) {
+    const resolved = await resolveUserIdForSubscription(d)
+    // Another user's custom_data claim: nothing a retry can fix, so drop it.
+    if (resolved.conflict) return
+    userId = resolved.userId
+  }
   if (!userId) {
     throw new Error("subscription_webhook_missing_user")
   }
@@ -204,8 +246,8 @@ function prismaErrorCode(err: unknown): string | null {
 
 /**
  * Stores the Paddle customer id on the user. Returns false when the user no
- * longer exists (account erased), so the event can be dropped instead of
- * failing forever.
+ * longer exists (account erased) or another user already owns the customer, so
+ * the event can be dropped instead of failing forever.
  */
 async function linkPaddleCustomer(
   userId: string,
@@ -218,7 +260,10 @@ async function linkPaddleCustomer(
     })
     return true
   } catch (err) {
-    if (prismaErrorCode(err) === "P2025") return false
+    // P2025: the account was erased. P2002: another user already owns this
+    // customer. Neither can be fixed by a retry, so the event is dropped.
+    const code = prismaErrorCode(err)
+    if (code === "P2025" || code === "P2002") return false
     throw err
   }
 }
@@ -247,18 +292,13 @@ export async function handleTransactionCompleted(data: unknown): Promise<void> {
   const d = asRecord(data)
   if (!d) return
 
-  const userId = readUserIdFromCustomData(d["custom_data"])
   const customerId =
     typeof d["customer_id"] === "string" ? d["customer_id"] : null
 
-  let resolvedUserId = userId
-  if (!resolvedUserId && customerId) {
-    const u = await prisma.user.findFirst({
-      where: { paddleCustomerId: customerId },
-      select: { id: true },
-    })
-    resolvedUserId = u?.id ?? null
-  }
+  const resolved = await resolveWebhookUser(d["custom_data"], customerId)
+  // Another user's custom_data claim: nothing a retry can fix, so drop it.
+  if (resolved.conflict) return
+  const resolvedUserId = resolved.userId
   if (!resolvedUserId) {
     throw new Error("transaction_completed_missing_user")
   }

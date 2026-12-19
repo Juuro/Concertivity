@@ -86,6 +86,46 @@ describe("syncSubscriptionFromPaddleData", () => {
     expect(update).toMatchObject({ status: SubscriptionStatus.ACTIVE })
   })
 
+  it("does not relink a user who already owns another Paddle customer", async () => {
+    // The claimed user is linked to ctm_other, the event is for ctm_1 and no one
+    // owns ctm_1: a forged custom_data claim, dropped without relinking.
+    db.user.findUnique.mockResolvedValue({ paddleCustomerId: "ctm_other" })
+    db.user.findFirst.mockResolvedValue(null)
+    await expect(
+      syncSubscriptionFromPaddleData(buildSubscriptionData())
+    ).resolves.toBeUndefined()
+    expect(db.user.update).not.toHaveBeenCalled()
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
+  it("syncs the customer's owner when custom_data names another user", async () => {
+    db.user.findUnique.mockResolvedValue({ paddleCustomerId: "ctm_other" })
+    db.user.findFirst.mockResolvedValue({ id: "user_owner" })
+    await syncSubscriptionFromPaddleData(buildSubscriptionData())
+    expect(db.user.findFirst).toHaveBeenCalledWith({
+      where: { paddleCustomerId: "ctm_1" },
+      select: { id: true },
+    })
+    expect(lastUpsert().create).toMatchObject({ userId: "user_owner" })
+  })
+
+  it("trusts custom_data for a user who owns this customer or has none", async () => {
+    db.user.findUnique.mockResolvedValue({ paddleCustomerId: "ctm_1" })
+    await syncSubscriptionFromPaddleData(buildSubscriptionData())
+    db.user.findUnique.mockResolvedValue({ paddleCustomerId: null })
+    await syncSubscriptionFromPaddleData(buildSubscriptionData())
+    expect(db.subscription.upsert).toHaveBeenCalledTimes(2)
+    expect(lastUpsert().create).toMatchObject({ userId: "user_1" })
+  })
+
+  it("drops the event when another user already owns the customer", async () => {
+    db.user.update.mockRejectedValue({ code: "P2002" })
+    await expect(
+      syncSubscriptionFromPaddleData(buildSubscriptionData())
+    ).resolves.toBeUndefined()
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
   it("does not overwrite a lifetime grant", async () => {
     db.subscription.findUnique.mockResolvedValue({
       status: SubscriptionStatus.LIFETIME,
@@ -449,6 +489,19 @@ describe("handleSubscriptionEvent", () => {
 describe("handleTransactionCompleted", () => {
   beforeEach(() => {
     db.user.findUnique.mockResolvedValue({ lifetimeInvited: true })
+  })
+
+  it("ignores a custom_data claim on a user who owns a different customer", async () => {
+    db.user.findUnique.mockResolvedValue({
+      paddleCustomerId: "ctm_other",
+      lifetimeInvited: true,
+    })
+    db.user.findFirst.mockResolvedValue(null)
+    await expect(
+      handleTransactionCompleted(buildTransactionData())
+    ).resolves.toBeUndefined()
+    expect(db.user.update).not.toHaveBeenCalled()
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
   })
 
   it("does not grant lifetime access to a user who was not invited", async () => {

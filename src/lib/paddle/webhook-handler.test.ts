@@ -82,6 +82,34 @@ describe("syncSubscriptionFromPaddleData", () => {
     expect(update).toMatchObject({ status: SubscriptionStatus.ACTIVE })
   })
 
+  it("does not overwrite a lifetime grant", async () => {
+    db.subscription.findUnique.mockResolvedValue({
+      status: SubscriptionStatus.LIFETIME,
+    })
+    await syncSubscriptionFromPaddleData(
+      buildSubscriptionData({ status: "canceled" })
+    )
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
+  it("drops the event when the user was erased", async () => {
+    db.user.update.mockRejectedValue({ code: "P2025" })
+    await syncSubscriptionFromPaddleData(buildSubscriptionData())
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+    db.user.update.mockResolvedValue({})
+    db.subscription.upsert.mockRejectedValue({ code: "P2003" })
+    await expect(
+      syncSubscriptionFromPaddleData(buildSubscriptionData())
+    ).resolves.toBeUndefined()
+  })
+
+  it("rethrows other storage errors from the customer link", async () => {
+    db.user.update.mockRejectedValue(new Error("db down"))
+    await expect(
+      syncSubscriptionFromPaddleData(buildSubscriptionData())
+    ).rejects.toThrow("db down")
+  })
+
   it("reads userId (camelCase) from custom_data", async () => {
     await syncSubscriptionFromPaddleData(
       buildSubscriptionData({ custom_data: { userId: "user_9" } })
@@ -520,6 +548,25 @@ describe("handleTransactionCompleted", () => {
     expect(db.subscription.upsert).not.toHaveBeenCalled()
   })
 
+  it("keeps an existing lifetime grant on a retry, even past the deadline or cap", async () => {
+    vi.stubEnv("LIFETIME_OFFER_DEADLINE", "2026-06-01T00:00:00Z")
+    vi.stubEnv("LIFETIME_OFFER_SEAT_CAP", "1")
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-07-01T00:00:00Z"))
+    db.subscription.findUnique.mockResolvedValue({
+      status: SubscriptionStatus.LIFETIME,
+    })
+    await handleTransactionCompleted(buildTransactionData())
+    expect(db.subscription.count).not.toHaveBeenCalled()
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
+  it("drops the event when the user was erased", async () => {
+    db.user.update.mockRejectedValue({ code: "P2025" })
+    await handleTransactionCompleted(buildTransactionData())
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
   it("accepts a lifetime purchase while seats remain", async () => {
     vi.stubEnv("LIFETIME_OFFER_SEAT_CAP", "10")
     db.subscription.count.mockResolvedValue(9)
@@ -679,6 +726,37 @@ describe("processPaddleWebhookEvent", () => {
     expect(db.subscription.upsert).not.toHaveBeenCalled()
     expect(db.paddleWebhookEvent.update).not.toHaveBeenCalled()
     expect(db.adminActivity.create).not.toHaveBeenCalled()
+  })
+
+  it("runs a redelivered event again when its first attempt failed", async () => {
+    db.paddleWebhookEvent.create.mockRejectedValue({ code: "P2002" })
+    db.paddleWebhookEvent.findFirst.mockResolvedValue({
+      id: "row_1",
+      eventId: "evt_1",
+      eventType: "subscription.created",
+      payload: { data: buildSubscriptionData() },
+      error: "boom",
+    })
+    const result = await processPaddleWebhookEvent(envelope)
+    expect(result).toEqual({ duplicate: true })
+    expect(db.subscription.upsert).toHaveBeenCalledTimes(1)
+    expect(db.paddleWebhookEvent.update).toHaveBeenLastCalledWith({
+      where: { id: "row_1" },
+      data: { processedAt: expect.any(Date), error: null },
+    })
+  })
+
+  it("does not run a redelivered event again when it was processed", async () => {
+    db.paddleWebhookEvent.create.mockRejectedValue({ code: "P2002" })
+    db.paddleWebhookEvent.findFirst.mockResolvedValue({
+      id: "row_1",
+      eventId: "evt_1",
+      eventType: "subscription.created",
+      payload: {},
+      error: null,
+    })
+    await processPaddleWebhookEvent(envelope)
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
   })
 
   it("rethrows other storage errors without dispatching", async () => {

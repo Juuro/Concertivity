@@ -151,37 +151,75 @@ export async function syncSubscriptionFromPaddleData(
   const customerId =
     typeof d["customer_id"] === "string" ? d["customer_id"] : null
 
-  if (customerId) {
+  if (customerId && !(await linkPaddleCustomer(userId, customerId))) return
+
+  // A lifetime grant is permanent: a late event for an older recurring
+  // subscription must not downgrade it.
+  const existing = await prisma.subscription.findUnique({
+    where: { userId },
+    select: { status: true },
+  })
+  if (existing?.status === SubscriptionStatus.LIFETIME) return
+
+  try {
+    await prisma.subscription.upsert({
+      where: { userId },
+      create: {
+        userId,
+        status,
+        paddleSubscriptionId: subId,
+        paddlePriceId: priceId,
+        planKey: planKey ?? undefined,
+        currentPeriodEnd: currentPeriodEndFromData(d),
+        trialEndsAt: trialEndsAtFromData(d),
+        canceledAt: parseIsoDate(d["canceled_at"]),
+        cancelScheduledFor: cancelScheduledForFromData(d),
+      },
+      update: {
+        status,
+        paddleSubscriptionId: subId,
+        paddlePriceId: priceId ?? undefined,
+        planKey: planKey ?? undefined,
+        currentPeriodEnd: currentPeriodEndFromData(d),
+        trialEndsAt: trialEndsAtFromData(d),
+        canceledAt: parseIsoDate(d["canceled_at"]),
+        cancelScheduledFor: cancelScheduledForFromData(d),
+      },
+    })
+  } catch (err) {
+    // The account was erased after Paddle queued this event: nothing to sync.
+    if (prismaErrorCode(err) === "P2003") return
+    throw err
+  }
+}
+
+function prismaErrorCode(err: unknown): string | null {
+  if (typeof err === "object" && err !== null && "code" in err) {
+    const code = (err as { code: unknown }).code
+    return typeof code === "string" ? code : null
+  }
+  return null
+}
+
+/**
+ * Stores the Paddle customer id on the user. Returns false when the user no
+ * longer exists (account erased), so the event can be dropped instead of
+ * failing forever.
+ */
+async function linkPaddleCustomer(
+  userId: string,
+  customerId: string
+): Promise<boolean> {
+  try {
     await prisma.user.update({
       where: { id: userId },
       data: { paddleCustomerId: customerId },
     })
+    return true
+  } catch (err) {
+    if (prismaErrorCode(err) === "P2025") return false
+    throw err
   }
-
-  await prisma.subscription.upsert({
-    where: { userId },
-    create: {
-      userId,
-      status,
-      paddleSubscriptionId: subId,
-      paddlePriceId: priceId,
-      planKey: planKey ?? undefined,
-      currentPeriodEnd: currentPeriodEndFromData(d),
-      trialEndsAt: trialEndsAtFromData(d),
-      canceledAt: parseIsoDate(d["canceled_at"]),
-      cancelScheduledFor: cancelScheduledForFromData(d),
-    },
-    update: {
-      status,
-      paddleSubscriptionId: subId,
-      paddlePriceId: priceId ?? undefined,
-      planKey: planKey ?? undefined,
-      currentPeriodEnd: currentPeriodEndFromData(d),
-      trialEndsAt: trialEndsAtFromData(d),
-      canceledAt: parseIsoDate(d["canceled_at"]),
-      cancelScheduledFor: cancelScheduledForFromData(d),
-    },
-  })
 }
 
 export async function handleSubscriptionEvent(
@@ -224,11 +262,8 @@ export async function handleTransactionCompleted(data: unknown): Promise<void> {
     throw new Error("transaction_completed_missing_user")
   }
 
-  if (customerId) {
-    await prisma.user.update({
-      where: { id: resolvedUserId },
-      data: { paddleCustomerId: customerId },
-    })
+  if (customerId && !(await linkPaddleCustomer(resolvedUserId, customerId))) {
+    return
   }
 
   const priceId = firstTransactionPriceId(d)
@@ -236,6 +271,14 @@ export async function handleTransactionCompleted(data: unknown): Promise<void> {
   if (plan !== "lifetime_beta") {
     return
   }
+
+  // Already granted (for example by the checkout sync): a retry must neither
+  // count the user's own seat against the cap nor fail on the deadline.
+  const existing = await prisma.subscription.findUnique({
+    where: { userId: resolvedUserId },
+    select: { status: true },
+  })
+  if (existing?.status === SubscriptionStatus.LIFETIME) return
 
   const cfg = getPaddleEnvConfig()
   const now = new Date()
@@ -386,6 +429,21 @@ export async function processPaddleWebhookEvent(
     })
   } catch (err) {
     if (isUniqueViolation(err)) {
+      // Paddle redelivers an event whose first attempt failed. Run it again
+      // instead of acknowledging it, so the delivery retry can still succeed.
+      const stored = await prisma.paddleWebhookEvent.findFirst({
+        where: { eventId: envelope.event_id },
+        select: {
+          id: true,
+          eventId: true,
+          eventType: true,
+          payload: true,
+          error: true,
+        },
+      })
+      if (stored?.error) {
+        await reprocessWebhookEvent(stored)
+      }
       return { duplicate: true }
     }
     throw err

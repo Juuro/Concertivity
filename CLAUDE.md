@@ -62,6 +62,7 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
   - `ENABLE_MUSICBRAINZ`
   - `ENABLE_EXTERNAL_BAND_SUGGEST`
   - `ENABLE_MAP_PAGE`
+  - `ENABLE_PAYWALL` (Paddle subscription billing: gates `/api/paddle/checkout`, `/api/paddle/subscription`, the `/pricing` Paddle lookups and the settings billing section. Off by default.)
   - `ENABLE_CONCERT_AI_SEARCH` (AI "help me remember" backfill: Groq parse + Setlist.fm search; gates the inline panel on `/concerts/new` and the `/api/concerts/ai-search` + `/api/concerts/from-setlist` routes. Off by default. Sends user prose to Groq (US) — privacy-policy/sub-processor update required before production use.)
 - Do not bypass flags in UI or API logic.
 
@@ -82,6 +83,20 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
 - Before `yarn dev`, check if a dev server is already running; do not start duplicates.
 - Use `node screenshot.mjs http://localhost:3000 ...` from project root.
 - Protected-route screenshots require local dev auth (`DEV_USER_EMAIL`, `/api/dev/login` flow).
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues (`Juuro/Concertivity`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

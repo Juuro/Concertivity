@@ -30,12 +30,18 @@ model User {
   banned        Boolean   @default(false)
   banReason     String?
   banExpires    DateTime?
+  paddleCustomerId String? @unique
+  // Invite-only gate for the lifetime beta plan; set by an admin, never by the user.
+  lifetimeInvited Boolean @default(false)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   // Better Auth relations
   sessions Session[]
   accounts Account[]
+
+  subscription Subscription?
+  paddleCheckoutTransactions PaddleCheckoutTransaction[]
 
   // Concert relations (via UserConcert junction table)
   attendedConcerts   UserConcert[]
@@ -217,14 +223,14 @@ model ConcertBand {
 
 model AdminActivity {
   id         String   @id @default(cuid())
-  userId     String
+  userId     String?
   action     String   // "band_enrich", "band_delete", "band_merge", "user_ban", etc.
   targetType String   // "band", "concert", "user", "festival"
   targetId   String
   details    Json?    // Additional context (e.g., { bandName: "..." })
   createdAt  DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
   @@index([userId])
@@ -256,6 +262,70 @@ enum AppFeedbackPriority {
 enum GithubIssueState {
   OPEN
   CLOSED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  PAUSED
+  CANCELED
+  LIFETIME
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  userId               String             @unique
+  status               SubscriptionStatus
+  paddleSubscriptionId String?            @unique
+  paddlePriceId        String?
+  planKey              String?
+  currentPeriodEnd     DateTime?
+  trialEndsAt          DateTime?
+  canceledAt           DateTime?
+  cancelScheduledFor   DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([paddleSubscriptionId])
+  @@map("subscription")
+}
+
+// Server-side record of a Paddle transaction that /api/paddle/checkout created
+// for a signed-in user. Webhooks trust `custom_data.user_id` only for a
+// transaction listed here, because Paddle.js lets any client send custom data.
+model PaddleCheckoutTransaction {
+  id            String   @id @default(cuid())
+  transactionId String   @unique
+  userId        String
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("paddle_checkout_transaction")
+}
+
+model PaddleWebhookEvent {
+  id          String    @id @default(cuid())
+  eventId     String    @unique
+  eventType   String
+  payload     Json
+  // Paddle customer the event is about; lets GDPR export and erasure find the
+  // payloads (customer email and name) without scanning the JSON.
+  customerId  String?
+  processedAt DateTime?
+  error       String?
+  retryCount  Int       @default(0)
+  lastRetryAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([processedAt])
+  @@index([customerId])
+  @@map("paddle_webhook_event")
 }
 
 model AppFeedback {

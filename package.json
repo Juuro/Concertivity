@@ -120,5 +120,22 @@
   "bugs": {
     "url": "https://github.com/Juuro/Concertivity/issues"
   },
-  "packageManager": "yarn@4.13.0"
+  "dependenciesMeta": {
+    "@prisma/engines": {
+      "built": true
+    },
+    "@sentry/cli": {
+      "built": true
+    },
+    "esbuild": {
+      "built": true
+    },
+    "prisma": {
+      "built": true
+    },
+    "puppeteer": {
+      "built": true
+    }
+  },
+  "packageManager": "yarn@4.19.0"
 }

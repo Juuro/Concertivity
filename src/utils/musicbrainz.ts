@@ -6,6 +6,7 @@
  * MusicBrainz requires max 1 request per second and a descriptive User-Agent.
  */
 
+import { z } from "zod"
 import { isFeatureEnabled, FEATURE_FLAGS } from "./featureFlags"
 import type {
   MusicBrainzArtistSearchResponse,
@@ -14,6 +15,7 @@ import type {
   WikidataEntitiesResponse,
   WikimediaCommonsQueryResponse,
 } from "../types/musicbrainz"
+import type { ExternalSourceResult } from "../types/bandSearch"
 
 const USER_AGENT = "ConcertsApp/1.0.0 (https://github.com/Juuro/concerts)"
 const IMAGE_THUMBNAIL_WIDTH = 500
@@ -80,10 +82,11 @@ function isRetryableNetworkError(error: unknown): boolean {
  */
 async function fetchWithTimeout(
   url: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  timeoutMs: number = FETCH_TIMEOUT
 ): Promise<Response> {
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT)
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
     return await fetch(url, { ...options, signal: controller.signal })
@@ -153,56 +156,158 @@ export async function searchMusicBrainzArtist(
   return { mbid: bestMatch.id, name: bestMatch.name }
 }
 
+/** Only the fields the suggest flow reads; anything else is ignored. */
+const suggestArtistSchema = z.object({ id: z.string(), name: z.string() })
+const suggestResponseSchema = z.object({
+  artists: z.array(z.unknown()).optional(),
+})
+
+/**
+ * Wait applied before the single retry of a 503 on the suggest endpoint:
+ * the source's `retry-after` hint (seconds), defaulting to and never below 1s,
+ * capped at 2s so the autocomplete dropdown stays responsive.
+ */
+const SUGGEST_RETRY_MIN_MS = 1000
+const SUGGEST_RETRY_MAX_MS = 2000
+
+/** Autocomplete should fail fast: much shorter than the enrichment timeout. */
+const SUGGEST_FETCH_TIMEOUT = 4_000
+
+/**
+ * Failures are not cached, so after a timeout, network error or non-503 error
+ * status, further suggest lookups fail fast for a short while instead of each
+ * keystroke queueing another slow attempt. Separate from the 503 cooldown so
+ * enrichment calls are not paused by it.
+ */
+const SUGGEST_FAILURE_COOLDOWN = 15_000
+let suggestFailureUntil = 0
+
+function suggestRetryDelayMs(retryAfter: string | null | undefined): number {
+  const seconds = retryAfter ? Number(retryAfter) : NaN
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : SUGGEST_RETRY_MIN_MS
+  return Math.min(Math.max(ms, SUGGEST_RETRY_MIN_MS), SUGGEST_RETRY_MAX_MS)
+}
+
 /**
  * Search MusicBrainz for artists and return up to `limit` matches (for autosuggest).
- * Rate-limited; returns empty array on cooldown or error (non-throwing for UX).
+ *
+ * Returns `{ ok: true, items }` for a genuine answer (including zero hits) and
+ * `{ ok: false }` for any failure (cooldown, timeout, network error, bad status),
+ * so callers can avoid caching failures and can tell users suggestions are
+ * unavailable. A 503 is retried exactly once after the source's retry-after
+ * hint; the global cooldown is armed only if the retry also gets a 503.
+ *
+ * The whole attempt, retry wait included, holds the shared request slot so the
+ * retry cannot overlap another request and break MusicBrainz's 1 req/s limit.
  */
 export async function searchMusicBrainzArtists(
   artistName: string,
   limit: number
-): Promise<{ mbid: string; name: string }[]> {
+): Promise<ExternalSourceResult<{ mbid: string; name: string }>> {
   const trimmed = artistName.trim()
-  if (!trimmed || limit <= 0) return []
+  if (!trimmed || limit <= 0) return { ok: true, items: [] }
 
-  if (Date.now() < globalRateLimitUntil) return []
+  const unavailableNow = () =>
+    Date.now() < globalRateLimitUntil || Date.now() < suggestFailureUntil
+  if (unavailableNow()) return { ok: false }
 
   const safeLimit = Math.min(Math.max(limit, 1), 25)
   const encoded = encodeURIComponent(trimmed)
   const url = `https://musicbrainz.org/ws/2/artist/?query=artist:${encoded}&fmt=json&limit=${safeLimit}`
-
-  await waitForNextRequestWindow()
-
-  let response: Response
-  try {
-    response = await fetchWithTimeout(url, {
-      headers: {
-        "User-Agent": USER_AGENT,
-        Accept: "application/json",
+  const request = () =>
+    fetchWithTimeout(
+      url,
+      {
+        headers: {
+          "User-Agent": USER_AGENT,
+          Accept: "application/json",
+        },
       },
+      SUGGEST_FETCH_TIMEOUT
+    )
+  const armFailureCooldown = () => {
+    suggestFailureUntil = Date.now() + SUGGEST_FAILURE_COOLDOWN
+  }
+
+  await acquireRequestSlot()
+  try {
+    // Another request may have failed while this one waited for the slot.
+    if (unavailableNow()) return { ok: false }
+
+    await waitForNextRequestWindow()
+
+    let response: Response
+    try {
+      response = await request()
+    } catch {
+      armFailureCooldown()
+      console.warn("MusicBrainz artist suggest unavailable: request failed")
+      return { ok: false }
+    }
+
+    if (response.status === 503) {
+      const delay = suggestRetryDelayMs(response.headers?.get("retry-after"))
+      console.warn(
+        `MusicBrainz artist suggest got 503; retrying once after ${delay}ms`
+      )
+      await sleep(delay)
+      try {
+        response = await request()
+      } catch {
+        nextAllowedRequestAt = Date.now() + MIN_REQUEST_INTERVAL
+        armFailureCooldown()
+        console.warn("MusicBrainz artist suggest unavailable: retry failed")
+        return { ok: false }
+      }
+      nextAllowedRequestAt = Date.now() + MIN_REQUEST_INTERVAL
+
+      if (response.status === 503) {
+        globalRateLimitUntil = Math.max(
+          globalRateLimitUntil,
+          Date.now() + GLOBAL_RATE_LIMIT_COOLDOWN
+        )
+        console.warn("MusicBrainz artist suggest unavailable: 503 after retry")
+        return { ok: false }
+      }
+    }
+
+    if (!response.ok) {
+      armFailureCooldown()
+      console.error(
+        `MusicBrainz artist search (suggest) failed: ${response.status}`
+      )
+      return { ok: false }
+    }
+
+    const parsed = suggestResponseSchema.safeParse(
+      await response.json().catch(() => null)
+    )
+    if (!parsed.success) {
+      console.warn("MusicBrainz artist suggest unavailable: invalid response")
+      return { ok: false }
+    }
+
+    // Keep valid entries; one odd entry must not discard the rest. If entries
+    // exist but none are usable the response shape is not what we expect.
+    const raw = parsed.data.artists ?? []
+    const artists = raw.flatMap((entry) => {
+      const item = suggestArtistSchema.safeParse(entry)
+      return item.success ? [item.data] : []
     })
-  } catch {
-    return []
+    if (raw.length > 0 && artists.length === 0) {
+      console.warn("MusicBrainz artist suggest unavailable: invalid response")
+      return { ok: false }
+    }
+
+    return {
+      ok: true,
+      items: artists
+        .slice(0, safeLimit)
+        .map((a) => ({ mbid: a.id, name: a.name })),
+    }
+  } finally {
+    releaseRequestSlot()
   }
-
-  if (response.status === 503) {
-    globalRateLimitUntil = Math.max(
-      globalRateLimitUntil,
-      Date.now() + GLOBAL_RATE_LIMIT_COOLDOWN
-    )
-    return []
-  }
-
-  if (!response.ok) {
-    console.error(
-      `MusicBrainz artist search (suggest) failed: ${response.status}`
-    )
-    return []
-  }
-
-  const data: MusicBrainzArtistSearchResponse = await response.json()
-  const artists = data.artists || []
-
-  return artists.slice(0, safeLimit).map((a) => ({ mbid: a.id, name: a.name }))
 }
 
 /**

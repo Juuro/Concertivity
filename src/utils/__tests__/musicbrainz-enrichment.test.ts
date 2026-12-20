@@ -60,13 +60,16 @@ const happy = {
 function route(overrides: Routes = {}) {
   const routes = { ...happy, ...overrides }
   fetchMock.mockImplementation(async (input: string) => {
-    const url = String(input)
-    if (url.includes("/ws/2/artist/?query=")) return routes.search()
-    if (url.includes("/ws/2/artist/")) return routes.lookup()
-    if (url.includes("/ws/2/event")) return routes.event()
-    if (url.includes("wikidata.org")) return routes.wikidata()
-    if (url.includes("commons.wikimedia.org")) return routes.commons()
-    throw new Error(`unexpected url ${url}`)
+    const url = new URL(String(input))
+    if (url.hostname === "musicbrainz.org") {
+      if (url.pathname.startsWith("/ws/2/event")) return routes.event()
+      if (url.pathname.startsWith("/ws/2/artist/")) {
+        return url.searchParams.has("query") ? routes.search() : routes.lookup()
+      }
+    }
+    if (url.hostname === "www.wikidata.org") return routes.wikidata()
+    if (url.hostname === "commons.wikimedia.org") return routes.commons()
+    throw new Error(`unexpected url ${url.href}`)
   })
 }
 

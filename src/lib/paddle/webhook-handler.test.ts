@@ -11,7 +11,7 @@ import {
   stubPaddleEnv,
   type PrismaMock,
 } from "@/test-utils/paddle"
-import { getTransaction } from "./client"
+import { cancelSubscription, getSubscription, getTransaction } from "./client"
 import { resetPaddleConfigCacheForTests } from "./config"
 import {
   handleAdjustmentCreated,
@@ -28,10 +28,16 @@ vi.mock("@/lib/prisma", async () => {
   return { prisma: makePrismaMock() }
 })
 
-vi.mock("./client", () => ({ getTransaction: vi.fn() }))
+vi.mock("./client", () => ({
+  getTransaction: vi.fn(),
+  cancelSubscription: vi.fn(),
+  getSubscription: vi.fn(),
+}))
 
 const db = prisma as unknown as PrismaMock
 const getTx = vi.mocked(getTransaction)
+const cancelSub = vi.mocked(cancelSubscription)
+const getSub = vi.mocked(getSubscription)
 
 function lastUpsert(): {
   create: Record<string, unknown>
@@ -677,10 +683,46 @@ describe("handleTransactionCompleted", () => {
     expect(db.subscription.count).not.toHaveBeenCalled()
   })
 
-  it("replaces a recurring subscription when the user buys lifetime", async () => {
+  it("cancels an active recurring subscription before the lifetime grant replaces it", async () => {
+    db.subscription.findUnique.mockResolvedValue({
+      status: SubscriptionStatus.ACTIVE,
+      paddleSubscriptionId: "sub_monthly",
+    })
+    cancelSub.mockResolvedValue({} as never)
     await handleTransactionCompleted(buildTransactionData())
+    expect(cancelSub).toHaveBeenCalledWith("sub_monthly", {
+      effectiveFrom: "immediately",
+    })
+    expect(cancelSub.mock.invocationCallOrder[0]).toBeLessThan(
+      db.subscription.upsert.mock.invocationCallOrder[0]!
+    )
     expect(lastUpsert().update.paddleSubscriptionId).toBeNull()
     expect(lastUpsert().update.status).toBe(SubscriptionStatus.LIFETIME)
+  })
+
+  it("does not cancel anything for an already canceled local subscription", async () => {
+    db.subscription.findUnique.mockResolvedValue({
+      status: SubscriptionStatus.CANCELED,
+      paddleSubscriptionId: "sub_old",
+    })
+    await handleTransactionCompleted(buildTransactionData())
+    expect(cancelSub).not.toHaveBeenCalled()
+    expect(db.subscription.upsert).toHaveBeenCalledTimes(1)
+  })
+
+  it("fails without granting when the recurring subscription cannot be canceled", async () => {
+    vi.useFakeTimers()
+    db.subscription.findUnique.mockResolvedValue({
+      status: SubscriptionStatus.ACTIVE,
+      paddleSubscriptionId: "sub_monthly",
+    })
+    cancelSub.mockRejectedValue(new Error("5xx"))
+    getSub.mockResolvedValue({ status: "active" } as never)
+    const p = handleTransactionCompleted(buildTransactionData())
+    const assertion = expect(p).rejects.toThrow("paddle_cancel_failed")
+    await vi.runAllTimersAsync()
+    await assertion
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
   })
 
   it("rejects a lifetime purchase after the deadline", async () => {

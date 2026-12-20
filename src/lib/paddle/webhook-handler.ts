@@ -5,6 +5,7 @@ import {
 import { prisma } from "@/lib/prisma"
 import { Prisma, SubscriptionStatus } from "@/generated/prisma/client"
 import { getTransaction } from "./client"
+import { cancelAtPaddleOrConfirm } from "./cancel"
 import { getPlanForPriceId, getPaddleEnvConfig } from "./config"
 
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -367,6 +368,20 @@ export async function handleTransactionCompleted(
   const now = new Date()
   if (cfg.lifetimeOfferDeadline && now > cfg.lifetimeOfferDeadline) {
     throw new Error("lifetime_offer_deadline_passed")
+  }
+
+  // The grant replaces the local subscription link, so a recurring subscription
+  // the user opened in the meantime would keep billing with nothing pointing at
+  // it. Cancel it first; if Paddle refuses the event fails and is retried.
+  const recurring = await prisma.subscription.findUnique({
+    where: { userId: resolvedUserId },
+    select: { paddleSubscriptionId: true, status: true },
+  })
+  if (
+    recurring?.paddleSubscriptionId &&
+    recurring.status !== SubscriptionStatus.CANCELED
+  ) {
+    await cancelAtPaddleOrConfirm(recurring.paddleSubscriptionId)
   }
 
   try {

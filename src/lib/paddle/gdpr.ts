@@ -1,42 +1,38 @@
 import * as Sentry from "@sentry/nextjs"
 import { SubscriptionStatus } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
-import {
-  anonymiseCustomer,
-  cancelSubscription,
-  getSubscription,
-} from "./client"
+import { anonymiseCustomer, listCustomerSubscriptions } from "./client"
+import { cancelAtPaddleOrConfirm, PaddleCancelFailedError } from "./cancel"
 
 function placeholderEmail(): string {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 24)
   return `erased-${id}@noemail.invalid`
 }
 
-async function cancelWithRetries(
-  paddleSubscriptionId: string,
-  attempts = 3
-): Promise<void> {
-  let lastErr: unknown
-  for (let i = 0; i < attempts; i++) {
-    try {
-      await cancelSubscription(paddleSubscriptionId, {
-        effectiveFrom: "immediately",
-      })
-      return
-    } catch (e) {
-      lastErr = e
-      await new Promise((r) => setTimeout(r, 400 * (i + 1)))
-    }
-  }
-  throw lastErr
-}
+export { PaddleCancelFailedError }
 
-/** Paddle would not cancel the subscription, so erasure stopped before any local change. */
-export class PaddleCancelFailedError extends Error {
-  constructor(cause: unknown) {
-    super("paddle_cancel_failed", { cause })
-    this.name = "PaddleCancelFailedError"
+/**
+ * Every subscription of the customer that may still bill: the ones Paddle
+ * lists plus the one the local row names (the row can be ahead of the list).
+ */
+async function billableSubscriptionIds(
+  paddleCustomerId: string,
+  localSubscriptionId: string | null
+): Promise<string[]> {
+  const ids = new Set<string>()
+  if (localSubscriptionId) ids.add(localSubscriptionId)
+  let remote
+  try {
+    remote = await listCustomerSubscriptions(paddleCustomerId)
+  } catch (cause) {
+    // Without the list a live subscription could be missed, and once the link
+    // is gone nothing here could find it again.
+    throw new PaddleCancelFailedError(cause)
   }
+  for (const sub of remote) {
+    if (sub.status !== "canceled") ids.add(sub.id)
+  }
+  return [...ids]
 }
 
 /**
@@ -53,23 +49,20 @@ export async function erasePaddleDataForUser(userId: string): Promise<void> {
   }
 
   const sub = await prisma.subscription.findUnique({ where: { userId } })
-  if (
+  const localId =
     sub?.paddleSubscriptionId &&
     sub.status !== SubscriptionStatus.CANCELED &&
     sub.status !== SubscriptionStatus.LIFETIME
-  ) {
-    try {
-      await cancelWithRetries(sub.paddleSubscriptionId)
-    } catch (cause) {
-      // A retry after an earlier partial erasure cancels a subscription that is
-      // already canceled: Paddle rejects that, but the goal is met.
-      if (!(await isCanceledAtPaddle(sub.paddleSubscriptionId))) {
-        // Abort before touching anything local: the subscription may still bill
-        // at Paddle, and once the link is gone nothing here could find it again.
-        // The caller can retry the whole erasure.
-        throw new PaddleCancelFailedError(cause)
-      }
-    }
+      ? sub.paddleSubscriptionId
+      : null
+
+  // Abort before touching anything local if any subscription may still bill.
+  // The caller can retry the whole erasure.
+  for (const id of await billableSubscriptionIds(
+    user.paddleCustomerId,
+    localId
+  )) {
+    await cancelAtPaddleOrConfirm(id)
   }
 
   try {
@@ -104,15 +97,6 @@ export async function erasePaddleDataForUser(userId: string): Promise<void> {
     where: { id: userId },
     data: { paddleCustomerId: null },
   })
-}
-
-async function isCanceledAtPaddle(paddleSubscriptionId: string) {
-  try {
-    const remote = await getSubscription(paddleSubscriptionId)
-    return remote.status === "canceled"
-  } catch {
-    return false
-  }
 }
 
 export async function getSubscriptionExportData(userId: string) {

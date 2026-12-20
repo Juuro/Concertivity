@@ -6,6 +6,7 @@ import {
   anonymiseCustomer,
   cancelSubscription,
   getSubscription,
+  listCustomerSubscriptions,
 } from "./client"
 import {
   erasePaddleDataForUser,
@@ -21,12 +22,14 @@ vi.mock("./client", () => ({
   anonymiseCustomer: vi.fn(),
   cancelSubscription: vi.fn(),
   getSubscription: vi.fn(),
+  listCustomerSubscriptions: vi.fn(),
 }))
 
 const db = prisma as unknown as PrismaMock
 const cancel = vi.mocked(cancelSubscription)
 const anonymise = vi.mocked(anonymiseCustomer)
 const getSub = vi.mocked(getSubscription)
+const listSubs = vi.mocked(listCustomerSubscriptions)
 
 // `deleteMany` is not part of the shared mock surface.
 const deleteMany = vi.fn()
@@ -55,6 +58,7 @@ async function erase() {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.useFakeTimers()
+  listSubs.mockResolvedValue([])
 })
 
 afterEach(() => {
@@ -246,6 +250,58 @@ describe("erasePaddleDataForUser", () => {
     await vi.runAllTimersAsync()
     await assertion
     expect(db.user.update).not.toHaveBeenCalled()
+  })
+
+  it("cancels a live subscription the local row does not know about", async () => {
+    withPaddleUser(null)
+    listSubs.mockResolvedValue([
+      { id: "sub_remote", status: "active" },
+      { id: "sub_old", status: "canceled" },
+    ] as never)
+    cancel.mockResolvedValue({} as never)
+    await erase()
+    expect(listSubs).toHaveBeenCalledWith("ctm_1")
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(cancel).toHaveBeenCalledWith("sub_remote", {
+      effectiveFrom: "immediately",
+    })
+    expect(db.user.update).toHaveBeenCalledTimes(1)
+  })
+
+  it("cancels a live subscription behind a stale canceled local row", async () => {
+    withPaddleUser({ ...activeSub, status: SubscriptionStatus.CANCELED })
+    listSubs.mockResolvedValue([{ id: "sub_new", status: "past_due" }] as never)
+    cancel.mockResolvedValue({} as never)
+    await erase()
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(cancel).toHaveBeenCalledWith("sub_new", {
+      effectiveFrom: "immediately",
+    })
+  })
+
+  it("cancels the local and the remote subscription once each", async () => {
+    withPaddleUser(activeSub)
+    listSubs.mockResolvedValue([
+      { id: "sub_1", status: "active" },
+      { id: "sub_2", status: "active" },
+    ] as never)
+    cancel.mockResolvedValue({} as never)
+    await erase()
+    expect(cancel.mock.calls.map((c) => c[0]).sort()).toEqual([
+      "sub_1",
+      "sub_2",
+    ])
+  })
+
+  it("aborts without touching anything when the subscription list fails", async () => {
+    withPaddleUser(null)
+    listSubs.mockRejectedValue(new Error("paddle down"))
+    await expect(erasePaddleDataForUser("user_1")).rejects.toThrow(
+      PaddleCancelFailedError
+    )
+    expect(anonymise).not.toHaveBeenCalled()
+    expect(db.user.update).not.toHaveBeenCalled()
+    expect(db.adminActivity.create).not.toHaveBeenCalled()
   })
 })
 

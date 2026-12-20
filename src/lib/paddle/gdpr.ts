@@ -31,10 +31,11 @@ interface PaddleFootprint {
 }
 
 /**
- * Collects the customers and live subscriptions to clean up: the linked
- * customer, the customers and subscriptions of the user's checkout transactions
- * (a buyer whose webhook has not landed has no link yet), every non-canceled
- * subscription Paddle lists for those customers, and the local row's own id.
+ * Collects what to clean up. Customers: only the linked one. Subscriptions:
+ * the local row's, those of the user's checkout transactions (a buyer whose
+ * webhook has not landed has no link yet), every non-canceled one Paddle lists
+ * for the linked customer, and those opened for this user on a customer found
+ * through checkout.
  * Any failure aborts, because a missed subscription keeps billing once the link
  * is gone and nothing here could find it again.
  */
@@ -65,10 +66,7 @@ async function collectPaddleFootprint(
           where: { paddleCustomerId: tx.customerId, NOT: { id: userId } },
           select: { id: true },
         })
-        if (!other) {
-          customerIds.add(tx.customerId)
-          viaCheckout.add(tx.customerId)
-        }
+        if (!other) viaCheckout.add(tx.customerId)
       }
       if (tx.subscriptionId) subscriptionIds.add(tx.subscriptionId)
     } catch (cause) {
@@ -77,12 +75,13 @@ async function collectPaddleFootprint(
     }
   }
 
-  for (const customerId of customerIds) {
+  // Only the linked customer is the user's to anonymise. A customer found
+  // through checkout is not: ownership cannot be proven, so it is left alone and
+  // only the subscriptions opened for this user are cancelled.
+  for (const customerId of [...customerIds, ...viaCheckout]) {
     try {
       for (const sub of await listCustomerSubscriptions(customerId)) {
         if (sub.status === "canceled") continue
-        // On a customer found only through a checkout, take just the
-        // subscriptions that were opened for this user.
         if (viaCheckout.has(customerId) && sub.customData?.user_id !== userId) {
           continue
         }

@@ -361,7 +361,7 @@ describe("erasePaddleDataForUser", () => {
     expect(cancel.mock.calls.map((c) => c[0])).toEqual(["sub_mine"])
   })
 
-  it("cancels and anonymises for a buyer whose webhook never linked the customer", async () => {
+  it("cancels but leaves the customer alone for a buyer whose webhook never linked it", async () => {
     db.user.findUnique.mockResolvedValue({
       id: "user_1",
       paddleCustomerId: null,
@@ -380,13 +380,11 @@ describe("erasePaddleDataForUser", () => {
     expect(cancel).toHaveBeenCalledWith("sub_9", {
       effectiveFrom: "immediately",
     })
-    expect(anonymise).toHaveBeenCalledWith("ctm_9", expect.any(String))
-    expect(db.adminActivity.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ targetId: "ctm_9" }),
-    })
-    expect(db.paddleWebhookEvent.deleteMany).toHaveBeenCalledWith({
-      where: { customerId: "ctm_9" },
-    })
+    // Ownership of a customer found through checkout cannot be proven, so it is
+    // neither anonymised, nor marked erased, nor stripped of its events.
+    expect(anonymise).not.toHaveBeenCalled()
+    expect(db.adminActivity.create).not.toHaveBeenCalled()
+    expect(db.paddleWebhookEvent.deleteMany).not.toHaveBeenCalled()
     // No link was stored, so none is cleared.
     expect(db.user.update).not.toHaveBeenCalled()
   })

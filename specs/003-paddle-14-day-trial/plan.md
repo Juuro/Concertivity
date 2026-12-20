@@ -52,7 +52,7 @@ Make the already-modelled `TRIALING` state reachable. The payment provider attac
 
 ## Decisions needing an ADR
 
-- **Per-user trial eligibility via paired catalog prices** — third-party integration boundary and operator-facing configuration. Recorded as [ADR 0002](../../docs/adr/0002-paddle-trial-eligibility-via-paired-prices.md).
+- **Per-user trial eligibility via paired catalog prices** — third-party integration boundary and operator-facing configuration. Recorded as [ADR 0003](../../docs/adr/0003-paddle-trial-eligibility-via-paired-prices.md).
 
 ## Project Structure
 
@@ -99,7 +99,7 @@ src/components/pricing/PricingCard.tsx            # trial line + CTA label, both
 src/components/checkout/PaddleCheckoutButton.tsx  # trial-not-applied notice
 src/components/subscription/SubscriptionSection.tsx # first charge, scheduled cancel
 .env.example                     # PADDLE_PRICE_ID_MONTHLY_TRIAL / _YEARLY_TRIAL
-docs/adr/0002-paddle-trial-eligibility-via-paired-prices.md
+docs/adr/0003-paddle-trial-eligibility-via-paired-prices.md
 
 # tests (colocated): config, trial, webhook-handler, reconcile, entitlement, price-previews,
 # gdpr, validations/paddle, checkout route, webhook route, PricingCard, PaddleCheckoutButton,

@@ -113,7 +113,8 @@ export async function startCheckout(
       })
     } catch (err) {
       // Another account already holds this Paddle customer.
-      if (isUniqueViolation(err)) return refuse("paddle_customer_already_linked")
+      if (isUniqueViolation(err))
+        return refuse("paddle_customer_already_linked")
       throw err
     }
   }

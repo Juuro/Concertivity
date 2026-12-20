@@ -1,9 +1,9 @@
 import { SubscriptionStatus } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
-import { getCustomerPortalSessionUrl } from "./client"
-import { getPlanForPriceId, tryGetPaddleEnvConfig } from "./config"
-import { getPlanPriceLabel } from "./price-previews"
-import { ensureSubscriptionSyncedFromPaddle } from "./subscription-sync"
+import { getCustomerPortalSessionUrl } from "@/lib/paddle/client"
+import { getPlanForPriceId, tryGetPaddleEnvConfig } from "@/lib/paddle/config"
+import { getPlanPriceLabel } from "@/lib/paddle/price-previews"
+import { ensureSubscriptionSyncedFromPaddle } from "@/lib/paddle/subscription-sync"
 
 const SUPERFAN_STATUSES: SubscriptionStatus[] = [
   SubscriptionStatus.TRIALING,

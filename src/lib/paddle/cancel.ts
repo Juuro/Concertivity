@@ -1,4 +1,4 @@
-import { cancelSubscription, getSubscription } from "./client"
+import { cancelSubscription, getSubscription } from "@/lib/paddle/client"
 
 /** Paddle would not cancel a subscription that must not keep billing. */
 export class PaddleCancelFailedError extends Error {

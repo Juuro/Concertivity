@@ -4,9 +4,9 @@ import {
 } from "@/lib/validations/paddle"
 import { prisma } from "@/lib/prisma"
 import { Prisma, SubscriptionStatus } from "@/generated/prisma/client"
-import { getTransaction } from "./client"
-import { cancelAtPaddleOrConfirm } from "./cancel"
-import { getPlanForPriceId, getPaddleEnvConfig } from "./config"
+import { getTransaction } from "@/lib/paddle/client"
+import { cancelAtPaddleOrConfirm } from "@/lib/paddle/cancel"
+import { getPlanForPriceId, getPaddleEnvConfig } from "@/lib/paddle/config"
 
 function asRecord(v: unknown): Record<string, unknown> | null {
   return v !== null && typeof v === "object" && !Array.isArray(v)
@@ -557,6 +557,13 @@ function needsReprocess(row: {
 export async function processPaddleWebhookEvent(
   envelope: PaddleWebhookEnvelope
 ): Promise<{ duplicate: boolean }> {
+  const customerId = customerIdOfEnvelope(envelope)
+  // A late event for an erased customer must not put the payload (email, name)
+  // back into the event table or the retry queue: acknowledge and drop it.
+  if (customerId && (await isErasedCustomer(customerId))) {
+    return { duplicate: false }
+  }
+
   const payload = JSON.parse(JSON.stringify(envelope)) as Prisma.InputJsonValue
   try {
     await prisma.paddleWebhookEvent.create({
@@ -564,7 +571,7 @@ export async function processPaddleWebhookEvent(
         eventId: envelope.event_id,
         eventType: envelope.event_type,
         payload,
-        customerId: customerIdOfEnvelope(envelope),
+        customerId,
       },
     })
   } catch (err) {

@@ -1,13 +1,14 @@
+import * as Sentry from "@sentry/nextjs"
 import type { Subscription as PaddleSubscription } from "@paddle/paddle-node-sdk"
 import { SubscriptionStatus } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
-import { getPaddleEnvConfig } from "./config"
-import { getPaddleApi } from "./client"
-import { paddleSubscriptionRemoteToSyncData } from "./subscription-sync"
+import { getPaddleEnvConfig } from "@/lib/paddle/config"
+import { getPaddleApi } from "@/lib/paddle/client"
+import { paddleSubscriptionRemoteToSyncData } from "@/lib/paddle/subscription-sync"
 import {
   reprocessWebhookEvent,
   syncSubscriptionFromPaddleData,
-} from "./webhook-handler"
+} from "@/lib/paddle/webhook-handler"
 
 function mapRemoteStringToDb(s: string): SubscriptionStatus | null {
   switch (s) {
@@ -62,6 +63,7 @@ export async function runPaddleReconciliation(options?: {
   reason?: string
   usersChecked: number
   drifts: number
+  failures: number
   deadLettersAttempted: number
 }> {
   try {
@@ -72,6 +74,7 @@ export async function runPaddleReconciliation(options?: {
       reason: "paddle_not_configured",
       usersChecked: 0,
       drifts: 0,
+      failures: 0,
       deadLettersAttempted: 0,
     }
   }
@@ -90,6 +93,7 @@ export async function runPaddleReconciliation(options?: {
   })
 
   let drifts = 0
+  let failures = 0
   for (const sub of subs) {
     if (!sub.paddleSubscriptionId || !sub.user.paddleCustomerId) continue
     try {
@@ -130,8 +134,13 @@ export async function runPaddleReconciliation(options?: {
           },
         })
       }
-    } catch {
-      // Per-user failure is non-fatal for the cron batch.
+    } catch (err) {
+      // Per-user failure is non-fatal for the cron batch, but a persistent one
+      // must reach Sentry and the result instead of vanishing.
+      failures += 1
+      Sentry.captureException(err, {
+        extra: { subscriptionId: sub.id, userId: sub.userId },
+      })
     }
   }
 
@@ -146,9 +155,11 @@ export async function runPaddleReconciliation(options?: {
     deadLettersAttempted += 1
     try {
       await reprocessWebhookEvent(row)
-    } catch {
+    } catch (err) {
       // reprocessWebhookEvent already counted this attempt before dispatching.
       // Counting it here again would reach the retry cap after half the tries.
+      failures += 1
+      Sentry.captureException(err, { extra: { eventId: row.eventId } })
     }
   }
 
@@ -169,13 +180,15 @@ export async function runPaddleReconciliation(options?: {
         ],
       },
     })
-  } catch {
+  } catch (err) {
     // Retention is housekeeping and must not fail the cron batch.
+    Sentry.captureException(err)
   }
 
   return {
     usersChecked: subs.length,
     drifts,
+    failures,
     deadLettersAttempted,
   }
 }

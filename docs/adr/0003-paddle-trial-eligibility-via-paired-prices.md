@@ -1,4 +1,4 @@
-# 0002. Per-user trial eligibility via paired catalog prices
+# 0003. Per-user trial eligibility via paired catalog prices
 
 Status: Proposed
 Date: 2026-10-21

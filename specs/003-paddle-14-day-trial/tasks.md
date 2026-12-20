@@ -145,7 +145,7 @@ description: "Task list for the 14-day Superfan trial"
 - [X] T043 Run `yarn build`; afterwards restore `tsconfig.tsbuildinfo` with `git checkout` if it changed.
 - [X] T044 [P] Security/privacy pass against the constitution: no email or customer id in logs or Sentry for the new code, no trial field accepted from the client, limiter placed after the session check, `ENABLE_PAYWALL` off hides every trial surface. Record the result in the notes below.
 - [ ] T045 Manual operator run (cannot be automated; needs the sandbox account): follow `quickstart.md` sections 2–8, including the "no-trial prices have no trial period" check, the "trial prices have `requires_payment_method: true`" check (FR-003 is enforced only by catalog configuration), the localhost check that the post-checkout sync (`/api/paddle/subscription/sync`) turns a zero-amount trial transaction into `TRIALING` without webhooks (record the transaction status Paddle returns), and the CSP smoke test. Record outcomes in the notes below. Production needs the two new price ids and the two new webhook events enabled (see `contracts/webhook-events.md`) before `ENABLE_PAYWALL` is turned on.
-- [ ] T046 After merge, change ADR status in `docs/adr/0002-paddle-trial-eligibility-via-paired-prices.md` from Proposed to Accepted (a new status line only; do not rewrite the body).
+- [ ] T046 After merge, change ADR status in `docs/adr/0003-paddle-trial-eligibility-via-paired-prices.md` from Proposed to Accepted (a new status line only; do not rewrite the body).
 
 ---
 

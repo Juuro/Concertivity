@@ -467,6 +467,18 @@ describe("trial lifecycle", () => {
     expect(db.subscription.upsert).toHaveBeenCalledTimes(1)
   })
 
+  it("drops a late event for an erased customer without storing its payload", async () => {
+    db.adminActivity.findFirst.mockResolvedValue({ id: "act_1" })
+    const event = buildWebhookEvent(
+      "subscription.updated",
+      buildSubscriptionData({ customer_id: "ctm_1" }),
+      "evt_late_1"
+    ) as never
+    expect(await processPaddleWebhookEvent(event)).toEqual({ duplicate: false })
+    expect(db.paddleWebhookEvent.create).not.toHaveBeenCalled()
+    expect(db.subscription.upsert).not.toHaveBeenCalled()
+  })
+
   it("keeps a single subscription row per user whatever order events arrive in, and the last applied event wins until reconcile repairs it", async () => {
     // Documented limit (spec US4/AC2): events carry no ordering guard, so a stale
     // `trialing` applied after `active` briefly stores TRIALING. Every event

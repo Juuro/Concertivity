@@ -4,7 +4,7 @@ import {
   type Customer,
   type Subscription as PaddleSubscription,
 } from "@paddle/paddle-node-sdk"
-import { getPaddleEnvConfig } from "./config"
+import { getPaddleEnvConfig } from "@/lib/paddle/config"
 
 type PaddleClient = InstanceType<typeof Paddle>
 type CreateTxBody = Parameters<PaddleClient["transactions"]["create"]>[0]

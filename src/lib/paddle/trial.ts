@@ -3,7 +3,7 @@ import {
   listCustomerSubscriptions,
   listCustomersByEmail,
   rejectAfterMs,
-} from "./client"
+} from "@/lib/paddle/client"
 
 const PROVIDER_LOOKUP_TIMEOUT_MS = 3000
 

@@ -1,6 +1,6 @@
-import type { PaddlePlanKey } from "./config"
-import { getPriceIdForPlan, tryGetPaddleEnvConfig } from "./config"
-import { getPaddleApi, rejectAfterMs } from "./client"
+import type { PaddlePlanKey } from "@/lib/paddle/config"
+import { getPriceIdForPlan, tryGetPaddleEnvConfig } from "@/lib/paddle/config"
+import { getPaddleApi, rejectAfterMs } from "@/lib/paddle/client"
 
 const ZERO_DECIMAL = new Set([
   "BIF",

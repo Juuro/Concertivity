@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import * as Sentry from "@sentry/nextjs"
 import { SubscriptionStatus } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { stubPaddleEnv, type PrismaMock } from "@/test-utils/paddle"
@@ -11,6 +12,7 @@ import {
   syncSubscriptionFromPaddleData,
 } from "./webhook-handler"
 
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("@/lib/prisma", async () => {
   const { makePrismaMock } = await import("@/test-utils/paddle")
   return { prisma: makePrismaMock() }
@@ -66,6 +68,7 @@ describe("runPaddleReconciliation", () => {
       reason: "paddle_not_configured",
       usersChecked: 0,
       drifts: 0,
+      failures: 0,
       deadLettersAttempted: 0,
     })
     expect(db.subscription.findMany).not.toHaveBeenCalled()
@@ -75,6 +78,7 @@ describe("runPaddleReconciliation", () => {
     expect(await runPaddleReconciliation()).toEqual({
       usersChecked: 0,
       drifts: 0,
+      failures: 0,
       deadLettersAttempted: 0,
     })
   })
@@ -141,6 +145,8 @@ describe("runPaddleReconciliation", () => {
     syncData.mockRejectedValue(new Error("sync failed"))
     const result = await runPaddleReconciliation()
     expect(result.drifts).toBe(0)
+    expect(result.failures).toBe(1)
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1)
     expect(db.adminActivity.create).not.toHaveBeenCalled()
   })
 

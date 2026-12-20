@@ -6,6 +6,7 @@ import {
   anonymiseCustomer,
   cancelSubscription,
   getSubscription,
+  getTransaction,
   listCustomerSubscriptions,
 } from "./client"
 import {
@@ -22,6 +23,7 @@ vi.mock("./client", () => ({
   anonymiseCustomer: vi.fn(),
   cancelSubscription: vi.fn(),
   getSubscription: vi.fn(),
+  getTransaction: vi.fn(),
   listCustomerSubscriptions: vi.fn(),
 }))
 
@@ -30,6 +32,7 @@ const cancel = vi.mocked(cancelSubscription)
 const anonymise = vi.mocked(anonymiseCustomer)
 const getSub = vi.mocked(getSubscription)
 const listSubs = vi.mocked(listCustomerSubscriptions)
+const getTx = vi.mocked(getTransaction)
 
 // `deleteMany` is not part of the shared mock surface.
 const deleteMany = vi.fn()
@@ -59,6 +62,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.useFakeTimers()
   listSubs.mockResolvedValue([])
+  db.paddleCheckoutTransaction.findMany.mockResolvedValue([])
 })
 
 afterEach(() => {
@@ -302,6 +306,77 @@ describe("erasePaddleDataForUser", () => {
     expect(anonymise).not.toHaveBeenCalled()
     expect(db.user.update).not.toHaveBeenCalled()
     expect(db.adminActivity.create).not.toHaveBeenCalled()
+  })
+
+  it("cancels and anonymises for a buyer whose webhook never linked the customer", async () => {
+    db.user.findUnique.mockResolvedValue({
+      id: "user_1",
+      paddleCustomerId: null,
+    })
+    db.subscription.findUnique.mockResolvedValue(null)
+    db.paddleCheckoutTransaction.findMany.mockResolvedValue([
+      { transactionId: "txn_1" },
+    ])
+    getTx.mockResolvedValue({
+      customerId: "ctm_9",
+      subscriptionId: "sub_9",
+    } as never)
+    cancel.mockResolvedValue({} as never)
+    await erase()
+    expect(getTx).toHaveBeenCalledWith("txn_1")
+    expect(cancel).toHaveBeenCalledWith("sub_9", {
+      effectiveFrom: "immediately",
+    })
+    expect(anonymise).toHaveBeenCalledWith("ctm_9", expect.any(String))
+    expect(db.adminActivity.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ targetId: "ctm_9" }),
+    })
+    expect(db.paddleWebhookEvent.deleteMany).toHaveBeenCalledWith({
+      where: { customerId: "ctm_9" },
+    })
+    // No link was stored, so none is cleared.
+    expect(db.user.update).not.toHaveBeenCalled()
+  })
+
+  it("skips a checkout transaction without a customer yet", async () => {
+    db.user.findUnique.mockResolvedValue({
+      id: "user_1",
+      paddleCustomerId: null,
+    })
+    db.subscription.findUnique.mockResolvedValue(null)
+    db.paddleCheckoutTransaction.findMany.mockResolvedValue([
+      { transactionId: "txn_1" },
+    ])
+    getTx.mockResolvedValue({ customerId: null, subscriptionId: null } as never)
+    await erase()
+    expect(cancel).not.toHaveBeenCalled()
+    expect(anonymise).not.toHaveBeenCalled()
+    expect(deleteMany).toHaveBeenCalledTimes(1)
+  })
+
+  it("aborts when a checkout transaction cannot be read", async () => {
+    withPaddleUser(null)
+    db.paddleCheckoutTransaction.findMany.mockResolvedValue([
+      { transactionId: "txn_1" },
+    ])
+    getTx.mockRejectedValue(new Error("paddle down"))
+    await expect(erasePaddleDataForUser("user_1")).rejects.toThrow(
+      PaddleCancelFailedError
+    )
+    expect(anonymise).not.toHaveBeenCalled()
+    expect(db.user.update).not.toHaveBeenCalled()
+  })
+
+  it("ignores a checkout transaction that Paddle no longer knows", async () => {
+    withPaddleUser(null)
+    db.paddleCheckoutTransaction.findMany.mockResolvedValue([
+      { transactionId: "txn_gone" },
+    ])
+    getTx.mockRejectedValue(
+      Object.assign(new Error("gone"), { code: "not_found" })
+    )
+    await erase()
+    expect(db.user.update).toHaveBeenCalledTimes(1)
   })
 })
 

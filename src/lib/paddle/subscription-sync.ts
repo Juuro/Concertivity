@@ -6,11 +6,11 @@ import {
   getTransaction,
   listCustomerSubscriptions,
   listCustomersByEmail,
-} from "./client"
+} from "@/lib/paddle/client"
 import {
   handleTransactionCompleted,
   syncSubscriptionFromPaddleData,
-} from "./webhook-handler"
+} from "@/lib/paddle/webhook-handler"
 
 /** Shape expected by `syncSubscriptionFromPaddleData` (matches webhook payloads). */
 export function paddleSubscriptionRemoteToSyncData(

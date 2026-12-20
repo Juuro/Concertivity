@@ -160,7 +160,7 @@ export function makePrismaMock() {
       "deleteMany",
     ]),
     adminActivity: modelMock(["create", "findFirst"]),
-    paddleCheckoutTransaction: modelMock(["create", "findUnique"]),
+    paddleCheckoutTransaction: modelMock(["create", "findUnique", "findMany"]),
     $transaction: vi.fn(),
   }
   prisma.$transaction.mockImplementation(

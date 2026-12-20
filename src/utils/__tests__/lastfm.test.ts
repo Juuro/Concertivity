@@ -718,7 +718,10 @@ describe("lastfm", () => {
       vi.stubEnv("ENABLE_LASTFM", "false")
       vi.stubEnv("LASTFM_API_KEY", "key")
 
-      await expect(searchLastFmArtists("radio", 10)).resolves.toEqual([])
+      await expect(searchLastFmArtists("radio", 10)).resolves.toEqual({
+        ok: true,
+        items: [],
+      })
       expect(mockSearch).not.toHaveBeenCalled()
     })
 
@@ -728,7 +731,10 @@ describe("lastfm", () => {
       delete process.env.LASTFM_API_KEY
       delete process.env.LASTFM_SECRET
 
-      await expect(searchLastFmArtists("radio", 10)).resolves.toEqual([])
+      await expect(searchLastFmArtists("radio", 10)).resolves.toEqual({
+        ok: true,
+        items: [],
+      })
       expect(mockSearch).not.toHaveBeenCalled()
     })
 
@@ -737,8 +743,14 @@ describe("lastfm", () => {
       vi.stubEnv("ENABLE_LASTFM", "true")
       vi.stubEnv("LASTFM_API_KEY", "key")
 
-      await expect(searchLastFmArtists("   ", 5)).resolves.toEqual([])
-      await expect(searchLastFmArtists("x", 0)).resolves.toEqual([])
+      await expect(searchLastFmArtists("   ", 5)).resolves.toEqual({
+        ok: true,
+        items: [],
+      })
+      await expect(searchLastFmArtists("x", 0)).resolves.toEqual({
+        ok: true,
+        items: [],
+      })
       expect(mockSearch).not.toHaveBeenCalled()
     })
 
@@ -765,16 +777,19 @@ describe("lastfm", () => {
         }
       )
 
-      const hits = await searchLastFmArtists("ab", 99)
+      const result = await searchLastFmArtists("ab", 99)
       expect(mockSearch).toHaveBeenCalledWith(
         expect.objectContaining({ artist: "ab", limit: 30 }),
         expect.any(Function)
       )
-      expect(hits).toEqual([
-        { name: "Alpha", listeners: 12 },
-        { name: "Beta", listeners: 34 },
-        { name: "Gamma", listeners: undefined },
-      ])
+      expect(result).toEqual({
+        ok: true,
+        items: [
+          { name: "Alpha", listeners: 12 },
+          { name: "Beta", listeners: 34 },
+          { name: "Gamma", listeners: undefined },
+        ],
+      })
     })
 
     it("test_searchLastFmArtists_single_artist_object_normalizes_to_array", async () => {
@@ -794,9 +809,10 @@ describe("lastfm", () => {
         }
       )
 
-      await expect(searchLastFmArtists("so", 5)).resolves.toEqual([
-        { name: "Solo", listeners: 500 },
-      ])
+      await expect(searchLastFmArtists("so", 5)).resolves.toEqual({
+        ok: true,
+        items: [{ name: "Solo", listeners: 500 }],
+      })
     })
 
     it("test_searchLastFmArtists_missing_matches_returns_empty", async () => {
@@ -810,7 +826,10 @@ describe("lastfm", () => {
         }
       )
 
-      await expect(searchLastFmArtists("q", 5)).resolves.toEqual([])
+      await expect(searchLastFmArtists("q", 5)).resolves.toEqual({
+        ok: true,
+        items: [],
+      })
     })
 
     it("test_searchLastFmArtists_uses_secret_constructor_when_set", async () => {
@@ -835,9 +854,11 @@ describe("lastfm", () => {
         }
       )
 
-      await expect(searchLastFmArtists("rl", 5)).resolves.toEqual([])
+      await expect(searchLastFmArtists("rl", 5)).resolves.toEqual({ ok: false })
 
-      await expect(searchLastFmArtists("rl2", 5)).resolves.toEqual([])
+      await expect(searchLastFmArtists("rl2", 5)).resolves.toEqual({
+        ok: false,
+      })
       expect(mockSearch).toHaveBeenCalledTimes(1)
     })
 
@@ -852,7 +873,10 @@ describe("lastfm", () => {
         }
       )
 
-      await searchLastFmArtists("missing", 5)
+      await expect(searchLastFmArtists("missing", 5)).resolves.toEqual({
+        ok: true,
+        items: [],
+      })
       expect(console.error).not.toHaveBeenCalled()
     })
 
@@ -867,7 +891,7 @@ describe("lastfm", () => {
         }
       )
 
-      await searchLastFmArtists("x", 5)
+      await expect(searchLastFmArtists("x", 5)).resolves.toEqual({ ok: false })
       expect(console.error).toHaveBeenCalled()
     })
 
@@ -882,7 +906,10 @@ describe("lastfm", () => {
         }
       )
 
-      await expect(searchLastFmArtists("nil", 5)).resolves.toEqual([])
+      await expect(searchLastFmArtists("nil", 5)).resolves.toEqual({
+        ok: true,
+        items: [],
+      })
     })
 
     it("test_searchLastFmArtists_rate_limit_message_without_code_sets_cooldown", async () => {
@@ -896,8 +923,12 @@ describe("lastfm", () => {
         }
       )
 
-      await expect(searchLastFmArtists("rlmsg", 5)).resolves.toEqual([])
-      await expect(searchLastFmArtists("rlmsg2", 5)).resolves.toEqual([])
+      await expect(searchLastFmArtists("rlmsg", 5)).resolves.toEqual({
+        ok: false,
+      })
+      await expect(searchLastFmArtists("rlmsg2", 5)).resolves.toEqual({
+        ok: false,
+      })
       expect(mockSearch).toHaveBeenCalledTimes(1)
     })
 
@@ -918,9 +949,10 @@ describe("lastfm", () => {
         }
       )
 
-      await expect(searchLastFmArtists("num", 5)).resolves.toEqual([
-        { name: "Num", listeners: 42 },
-      ])
+      await expect(searchLastFmArtists("num", 5)).resolves.toEqual({
+        ok: true,
+        items: [{ name: "Num", listeners: 42 }],
+      })
     })
 
     it("test_searchLastFmArtists_non_numeric_non_string_listeners_omitted", async () => {
@@ -940,9 +972,10 @@ describe("lastfm", () => {
         }
       )
 
-      await expect(searchLastFmArtists("weird", 5)).resolves.toEqual([
-        { name: "Weird", listeners: undefined },
-      ])
+      await expect(searchLastFmArtists("weird", 5)).resolves.toEqual({
+        ok: true,
+        items: [{ name: "Weird", listeners: undefined }],
+      })
     })
 
     it("test_searchLastFmArtists_queued_call_sees_global_cooldown_after_slot_acquire", async () => {
@@ -982,7 +1015,7 @@ describe("lastfm", () => {
 
       await vi.advanceTimersByTimeAsync(50)
       const queuedResult = await pQueued
-      expect(queuedResult).toEqual([])
+      expect(queuedResult).toEqual({ ok: false })
 
       await vi.runAllTimersAsync()
       await Promise.all([pFirst, pSecond])

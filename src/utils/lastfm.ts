@@ -5,6 +5,7 @@
 import { LastFMArtist } from "lastfm-ts-api"
 import { isFeatureEnabled, FEATURE_FLAGS } from "./featureFlags"
 import type { LastFMArtistInfoOrNull } from "../types/lastfm"
+import type { ExternalSourceResult } from "../types/bandSearch"
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
@@ -342,27 +343,29 @@ export interface LastFmArtistSearchHit {
 }
 
 /**
- * Last.fm artist.search for autosuggest. Returns [] when disabled, rate-limited, or on error.
+ * Last.fm artist.search for autosuggest. Returns `{ ok: true, items: [] }` when not attempted
+ * (disabled / no key / blank query) or on a genuine zero-hit, and `{ ok: false }` on
+ * rate limiting or error so callers never cache a failure as "no results".
  */
 export async function searchLastFmArtists(
   query: string,
   limit: number
-): Promise<LastFmArtistSearchHit[]> {
+): Promise<ExternalSourceResult<LastFmArtistSearchHit>> {
   if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_LASTFM, true)) {
-    return []
+    return { ok: true, items: [] }
   }
 
   if (!process.env.LASTFM_API_KEY) {
-    return []
+    return { ok: true, items: [] }
   }
 
   const trimmed = query.trim()
   if (!trimmed || limit <= 0) {
-    return []
+    return { ok: true, items: [] }
   }
 
   if (Date.now() < globalRateLimitUntil) {
-    return []
+    return { ok: false }
   }
 
   const safeLimit = Math.min(Math.max(limit, 1), 30)
@@ -370,7 +373,7 @@ export async function searchLastFmArtists(
   await acquireRequestSlot()
   try {
     if (Date.now() < globalRateLimitUntil) {
-      return []
+      return { ok: false }
     }
     await waitForNextRequestWindow()
 
@@ -399,12 +402,12 @@ export async function searchLastFmArtists(
     const raw = matches?.artist
 
     if (!raw) {
-      return []
+      return { ok: true, items: [] }
     }
 
     const list = Array.isArray(raw) ? raw : [raw]
 
-    return list
+    const items = list
       .map((item): LastFmArtistSearchHit | null => {
         if (!item || typeof item !== "object") return null
         const o = item as Record<string, unknown>
@@ -423,6 +426,7 @@ export async function searchLastFmArtists(
         }
       })
       .filter((x): x is LastFmArtistSearchHit => x !== null)
+    return { ok: true, items }
   } catch (error: unknown) {
     const errorCode = getLastFmErrorCode(error)
     if (errorCode === 29 || /rate\s*limit/i.test(getErrorMessage(error))) {
@@ -431,10 +435,12 @@ export async function searchLastFmArtists(
         Date.now() + GLOBAL_RATE_LIMIT_COOLDOWN
       )
     }
-    if (errorCode !== 6 && errorCode !== 7) {
-      console.error('Last.fm artist.search error for "%s":', trimmed, error)
+    if (errorCode === 6 || errorCode === 7) {
+      // "not found" / invalid resource: a genuine zero-hit, not an outage.
+      return { ok: true, items: [] }
     }
-    return []
+    console.error("Last.fm artist.search failed:", error)
+    return { ok: false }
   } finally {
     releaseRequestSlot()
   }

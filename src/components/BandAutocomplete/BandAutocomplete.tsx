@@ -1,7 +1,10 @@
 "use client"
 
 import { useState, useEffect, useRef, useCallback, Fragment } from "react"
-import type { BandSearchResultItem } from "@/types/bandSearch"
+import type {
+  BandSearchResponse,
+  BandSearchResultItem,
+} from "@/types/bandSearch"
 import { normalizeBandSearchKey } from "@/utils/bandSearchNormalize"
 import "./bandAutocomplete.scss"
 
@@ -22,6 +25,8 @@ export function isDuplicateBandSuggestion(
     (sb) => normalizeBandSearchKey(sb.name) === normalizeBandSearchKey(trimmed)
   )
 }
+
+const EXTERNAL_UNAVAILABLE_MESSAGE = "Suggestions temporarily unavailable"
 
 interface Band {
   id: string
@@ -57,6 +62,7 @@ export default function BandAutocomplete({
   const [searchTerm, setSearchTerm] = useState("")
   const [searchResults, setSearchResults] = useState<BandSearchResultItem[]>([])
   const [isSearching, setIsSearching] = useState(false)
+  const [externalUnavailable, setExternalUnavailable] = useState(false)
   const [isOpen, setIsOpen] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(-1)
 
@@ -87,19 +93,37 @@ export default function BandAutocomplete({
   useEffect(() => {
     if (searchTerm.length < 2) {
       setSearchResults([])
+      setExternalUnavailable(false)
+      setIsSearching(false)
       setIsOpen(false)
       return
     }
 
+    // A newer query (or unmount) aborts this one so a slow, superseded
+    // response (e.g. one waiting on an upstream retry) can never overwrite
+    // the results of what the user typed since.
+    const controller = new AbortController()
+    const { signal } = controller
+
     const timer = setTimeout(async () => {
       setIsSearching(true)
+      setExternalUnavailable(false)
       try {
         const res = await fetch(
-          `/api/bands/search?q=${encodeURIComponent(searchTerm)}`
+          `/api/bands/search?q=${encodeURIComponent(searchTerm)}`,
+          { signal }
         )
+        if (signal.aborted) return
         if (res.ok) {
-          const data = (await res.json()) as BandSearchResultItem[]
-          const filtered = data.filter((row) => {
+          // A tab loaded before a deploy may still get the old bare-array body.
+          const body = (await res.json()) as
+            | BandSearchResponse
+            | BandSearchResultItem[]
+          if (signal.aborted) return
+          const data: BandSearchResponse = Array.isArray(body)
+            ? { results: body, externalUnavailable: false }
+            : body
+          const filtered = data.results.filter((row) => {
             if (row.kind === "db") {
               return !selectedBands.some((sb) => sb.bandId === row.id)
             }
@@ -109,23 +133,30 @@ export default function BandAutocomplete({
             )
           })
           setSearchResults(filtered)
+          setExternalUnavailable(data.externalUnavailable === true)
           setIsOpen(filtered.length > 0 || searchTerm.length >= 2)
         } else {
           setSearchResults([])
+          setExternalUnavailable(false)
           setIsOpen(false)
           setHighlightedIndex(-1)
         }
       } catch (err) {
+        if (signal.aborted) return
         setSearchResults([])
+        setExternalUnavailable(false)
         setIsOpen(false)
         setHighlightedIndex(-1)
         console.error("Band search error:", err)
       } finally {
-        setIsSearching(false)
+        if (!signal.aborted) setIsSearching(false)
       }
     }, 300)
 
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
   }, [searchTerm, selectedBands])
 
   // Reset highlighted index when results change
@@ -158,6 +189,13 @@ export default function BandAutocomplete({
     // Small delay to ensure the region updates
     setTimeout(() => setAnnouncement(message), 50)
   }, [])
+
+  // Tell screen reader users when external suggestions could not be loaded
+  useEffect(() => {
+    if (externalUnavailable && !isSearching) {
+      announce(EXTERNAL_UNAVAILABLE_MESSAGE)
+    }
+  }, [externalUnavailable, isSearching, announce])
 
   // Add an existing DB band to selection
   const handleAddBand = useCallback(
@@ -749,8 +787,9 @@ export default function BandAutocomplete({
           id="band-listbox"
           aria-label="Band search results"
         >
-          {searchResults.length > 0
-            ? searchResults.slice(0, 10).map((row, index) => {
+          {searchResults.length > 0 ? (
+            <>
+              {searchResults.slice(0, 10).map((row, index) => {
                 const key =
                   row.kind === "db"
                     ? row.id
@@ -805,27 +844,42 @@ export default function BandAutocomplete({
                     </span>
                   </li>
                 )
-              })
-            : !isSearching &&
-              searchTerm.length >= 2 && (
-                <li className="band-autocomplete__no-results">
-                  <span>No bands found.</span>
-                  {onCreateBand && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void onCreateBand(searchTerm)
-                        setSearchTerm("")
-                        setSearchResults([])
-                        setHighlightedIndex(-1)
-                        setIsOpen(false)
-                      }}
-                    >
-                      Create &quot;{searchTerm}&quot;
-                    </button>
-                  )}
+              })}
+              {externalUnavailable && !isSearching && (
+                <li
+                  className="band-autocomplete__unavailable"
+                  role="presentation"
+                >
+                  {EXTERNAL_UNAVAILABLE_MESSAGE}
                 </li>
               )}
+            </>
+          ) : (
+            !isSearching &&
+            searchTerm.length >= 2 && (
+              <li className="band-autocomplete__no-results">
+                <span>
+                  {externalUnavailable
+                    ? EXTERNAL_UNAVAILABLE_MESSAGE
+                    : "No bands found."}
+                </span>
+                {onCreateBand && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void onCreateBand(searchTerm)
+                      setSearchTerm("")
+                      setSearchResults([])
+                      setHighlightedIndex(-1)
+                      setIsOpen(false)
+                    }}
+                  >
+                    Create &quot;{searchTerm}&quot;
+                  </button>
+                )}
+              </li>
+            )
+          )}
         </ul>
       )}
 

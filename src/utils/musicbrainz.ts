@@ -158,9 +158,30 @@ export async function searchMusicBrainzArtist(
 
 /** Only the fields the suggest flow reads; anything else is ignored. */
 const suggestArtistSchema = z.object({ id: z.string(), name: z.string() })
+// `artists` must be present: a 200 without it (e.g. an error body) is not a
+// genuine zero-hit and must not be cached as one.
 const suggestResponseSchema = z.object({
-  artists: z.array(z.unknown()).optional(),
+  artists: z.array(z.unknown()),
 })
+
+/**
+ * `fetchWithTimeout` stops its timer once headers arrive, so a server that
+ * stalls the body would hold the request slot forever. Bound the body read too.
+ */
+async function readJsonWithTimeout(
+  response: Response,
+  timeoutMs: number
+): Promise<unknown> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<null>((resolve) => {
+    timeoutId = setTimeout(() => resolve(null), timeoutMs)
+  })
+  try {
+    return await Promise.race([response.json().catch(() => null), timeout])
+  } finally {
+    clearTimeout(timeoutId)
+  }
+}
 
 /**
  * Wait applied before the single retry of a 503 on the suggest endpoint:
@@ -174,7 +195,7 @@ const SUGGEST_RETRY_MAX_MS = 2000
 const SUGGEST_FETCH_TIMEOUT = 4_000
 
 /**
- * Failures are not cached, so after a timeout, network error or non-503 error
+ * Failures are not cached, so after a timeout, network error or 5xx (non-503)
  * status, further suggest lookups fail fast for a short while instead of each
  * keystroke queueing another slow attempt. Separate from the 503 cooldown so
  * enrichment calls are not paused by it.
@@ -272,7 +293,9 @@ export async function searchMusicBrainzArtists(
     }
 
     if (!response.ok) {
-      armFailureCooldown()
+      // A 4xx is about this one query (e.g. unbalanced Lucene syntax), not the
+      // service: fail this request only, never everyone's for 15s.
+      if (response.status >= 500) armFailureCooldown()
       console.error(
         `MusicBrainz artist search (suggest) failed: ${response.status}`
       )
@@ -280,7 +303,7 @@ export async function searchMusicBrainzArtists(
     }
 
     const parsed = suggestResponseSchema.safeParse(
-      await response.json().catch(() => null)
+      await readJsonWithTimeout(response, SUGGEST_FETCH_TIMEOUT)
     )
     if (!parsed.success) {
       console.warn("MusicBrainz artist suggest unavailable: invalid response")
@@ -289,7 +312,7 @@ export async function searchMusicBrainzArtists(
 
     // Keep valid entries; one odd entry must not discard the rest. If entries
     // exist but none are usable the response shape is not what we expect.
-    const raw = parsed.data.artists ?? []
+    const raw = parsed.data.artists
     const artists = raw.flatMap((entry) => {
       const item = suggestArtistSchema.safeParse(entry)
       return item.success ? [item.data] : []

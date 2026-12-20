@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import {
+  act,
   render,
   screen,
   waitFor,
@@ -788,6 +789,10 @@ describe("BandAutocomplete", () => {
     const sug = within(listbox).getByRole("option", {
       name: /suggest.*musicbrainz/i,
     })
+    // The component resets the highlight in a passive effect after results
+    // render. Flush it first: on a slow runner it can otherwise run after the
+    // hover below and win, leaving aria-selected="false".
+    await act(async () => {})
     fireEvent.mouseEnter(sug)
     expect(sug).toHaveAttribute("aria-selected", "true")
 

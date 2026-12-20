@@ -67,9 +67,6 @@ async function loadExternalSuggestions(
   lf: { name: string; listeners?: number }[]
   failed: boolean
 }> {
-  if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_EXTERNAL_BAND_SUGGEST, false)) {
-    return { mb: [], lf: [], failed: false }
-  }
   const lastfmEnabled = isFeatureEnabled(FEATURE_FLAGS.ENABLE_LASTFM, true)
 
   const [mb, lf] = await Promise.all([

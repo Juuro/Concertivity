@@ -29,7 +29,10 @@ vi.mock("@/utils/musicbrainz", () => ({ searchMusicBrainzArtists: mockMb }))
 vi.mock("@/utils/lastfm", () => ({ searchLastFmArtists: mockLf }))
 vi.mock("@/lib/bands", () => ({ searchBands: mockSearchBands }))
 
-import { searchBandsWithSuggestions } from "../bandSearchMerge"
+import {
+  mergeBandSearchResults,
+  searchBandsWithSuggestions,
+} from "../bandSearchMerge"
 
 const dbBand = {
   id: "b1",
@@ -160,5 +163,48 @@ describe("searchBandsWithSuggestions", () => {
     mockMb.mockResolvedValue({ ok: false })
     await searchBandsWithSuggestions("metallica", 10)
     expect(mockCapture).not.toHaveBeenCalled()
+  })
+})
+
+describe("mergeBandSearchResults", () => {
+  const mb = [
+    { mbid: "m1", name: "Alpha" },
+    { mbid: "m2", name: "Beta" },
+  ]
+  const lf = [{ name: "beta" }, { name: "Gamma" }]
+
+  it("lists local bands first and drops external duplicates of earlier rows", () => {
+    const out = mergeBandSearchResults(
+      [{ ...dbBand, name: "Alpha" }],
+      { mb, lf },
+      10
+    )
+    expect(out.map((r) => [r.kind, r.name])).toEqual([
+      ["db", "Alpha"],
+      ["suggestion", "Beta"],
+      ["suggestion", "Gamma"],
+    ])
+  })
+
+  it("drops a repeated local band", () => {
+    const out = mergeBandSearchResults(
+      [dbBand, { ...dbBand, id: "b2" }],
+      { mb: [], lf: [] },
+      10
+    )
+    expect(out).toHaveLength(1)
+  })
+
+  it.each([
+    [1, "db"],
+    [2, "musicbrainz"],
+    [4, "lastfm"],
+  ])("stops at the limit (%i)", (limit) => {
+    const out = mergeBandSearchResults(
+      [dbBand],
+      { mb, lf: [{ name: "Gamma" }, { name: "Delta" }] },
+      limit
+    )
+    expect(out).toHaveLength(limit)
   })
 })

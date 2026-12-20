@@ -104,14 +104,43 @@ describe("searchMusicBrainzArtists", () => {
     )
   })
 
-  it("treats a body without an artists field as a zero-hit answer", async () => {
+  it("returns failure, not a zero-hit, for a 200 body without an artists field", async () => {
     const search = await loadSuggest()
-    fetchMock.mockResolvedValueOnce(jsonResponse({ count: 0 }))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: "Invalid query" }))
 
+    await expect(search("metallica", 5)).resolves.toEqual({ ok: false })
+  })
+
+  it("does not switch suggestions off for other queries after a 4xx", async () => {
+    const search = await loadSuggest()
+    fetchMock
+      .mockResolvedValueOnce(new Response("bad query", { status: 400 }))
+      .mockResolvedValueOnce(jsonResponse({ artists: [] }))
+
+    await expect(search("Guns (", 5)).resolves.toEqual({ ok: false })
+    await vi.advanceTimersByTimeAsync(1200)
     await expect(search("metallica", 5)).resolves.toEqual({
       ok: true,
       items: [],
     })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("releases the slot when the body stalls after the headers", async () => {
+    const search = await loadSuggest()
+    const stalled = new Response("x", { status: 200 })
+    vi.spyOn(stalled, "json").mockReturnValue(new Promise(() => {}))
+    fetchMock
+      .mockResolvedValueOnce(stalled)
+      .mockResolvedValueOnce(jsonResponse({ artists: [] }))
+
+    const first = search("slow", 5)
+    await vi.advanceTimersByTimeAsync(4_000)
+    await expect(first).resolves.toEqual({ ok: false })
+
+    const second = search("next", 5)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await expect(second).resolves.toEqual({ ok: true, items: [] })
   })
 
   it("returns failure when the response body is not valid JSON", async () => {

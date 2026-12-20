@@ -13,7 +13,7 @@ const searchParamsSchema = z.object({
   q: z
     .string()
     .nullable()
-    .transform((v) => (v ?? "").trim().slice(0, MAX_QUERY_LENGTH)),
+    .transform((v) => (v ?? "").trim().slice(0, MAX_QUERY_LENGTH).trim()),
   limit: z
     .string()
     .nullable()

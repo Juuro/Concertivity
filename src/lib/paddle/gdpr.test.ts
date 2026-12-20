@@ -308,6 +308,59 @@ describe("erasePaddleDataForUser", () => {
     expect(db.adminActivity.create).not.toHaveBeenCalled()
   })
 
+  it("leaves a checkout customer that another account has linked alone", async () => {
+    db.user.findUnique.mockResolvedValue({
+      id: "user_1",
+      paddleCustomerId: null,
+    })
+    db.subscription.findUnique.mockResolvedValue(null)
+    db.paddleCheckoutTransaction.findMany.mockResolvedValue([
+      { transactionId: "txn_1" },
+    ])
+    getTx.mockResolvedValue({
+      customerId: "ctm_other",
+      subscriptionId: null,
+    } as never)
+    db.user.findFirst.mockResolvedValue({ id: "user_2" })
+    await erase()
+    expect(db.user.findFirst).toHaveBeenCalledWith({
+      where: { paddleCustomerId: "ctm_other", NOT: { id: "user_1" } },
+      select: { id: true },
+    })
+    expect(listSubs).not.toHaveBeenCalled()
+    expect(cancel).not.toHaveBeenCalled()
+    expect(anonymise).not.toHaveBeenCalled()
+    expect(db.adminActivity.create).not.toHaveBeenCalled()
+  })
+
+  it("cancels only the user's own subscriptions on a customer found through checkout", async () => {
+    db.user.findUnique.mockResolvedValue({
+      id: "user_1",
+      paddleCustomerId: null,
+    })
+    db.subscription.findUnique.mockResolvedValue(null)
+    db.paddleCheckoutTransaction.findMany.mockResolvedValue([
+      { transactionId: "txn_1" },
+    ])
+    getTx.mockResolvedValue({
+      customerId: "ctm_9",
+      subscriptionId: null,
+    } as never)
+    db.user.findFirst.mockResolvedValue(null)
+    listSubs.mockResolvedValue([
+      { id: "sub_mine", status: "active", customData: { user_id: "user_1" } },
+      {
+        id: "sub_foreign",
+        status: "active",
+        customData: { user_id: "user_2" },
+      },
+      { id: "sub_nodata", status: "active", customData: null },
+    ] as never)
+    cancel.mockResolvedValue({} as never)
+    await erase()
+    expect(cancel.mock.calls.map((c) => c[0])).toEqual(["sub_mine"])
+  })
+
   it("cancels and anonymises for a buyer whose webhook never linked the customer", async () => {
     db.user.findUnique.mockResolvedValue({
       id: "user_1",

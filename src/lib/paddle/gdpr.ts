@@ -48,6 +48,11 @@ async function collectPaddleFootprint(
   if (linkedCustomerId) customerIds.add(linkedCustomerId)
   if (localSubscriptionId) subscriptionIds.add(localSubscriptionId)
 
+  // Customers that only the user's checkout transactions point to. The buyer
+  // types the email at checkout, so a transaction can end up on somebody else's
+  // customer: those customers and their subscriptions are not the user's to erase.
+  const viaCheckout = new Set<string>()
+
   const checkouts = await prisma.paddleCheckoutTransaction.findMany({
     where: { userId },
     select: { transactionId: true },
@@ -55,7 +60,16 @@ async function collectPaddleFootprint(
   for (const { transactionId } of checkouts) {
     try {
       const tx = await getTransaction(transactionId)
-      if (tx.customerId) customerIds.add(tx.customerId)
+      if (tx.customerId && tx.customerId !== linkedCustomerId) {
+        const other = await prisma.user.findFirst({
+          where: { paddleCustomerId: tx.customerId, NOT: { id: userId } },
+          select: { id: true },
+        })
+        if (!other) {
+          customerIds.add(tx.customerId)
+          viaCheckout.add(tx.customerId)
+        }
+      }
       if (tx.subscriptionId) subscriptionIds.add(tx.subscriptionId)
     } catch (cause) {
       if (isNotFound(cause)) continue
@@ -66,7 +80,13 @@ async function collectPaddleFootprint(
   for (const customerId of customerIds) {
     try {
       for (const sub of await listCustomerSubscriptions(customerId)) {
-        if (sub.status !== "canceled") subscriptionIds.add(sub.id)
+        if (sub.status === "canceled") continue
+        // On a customer found only through a checkout, take just the
+        // subscriptions that were opened for this user.
+        if (viaCheckout.has(customerId) && sub.customData?.user_id !== userId) {
+          continue
+        }
+        subscriptionIds.add(sub.id)
       }
     } catch (cause) {
       throw new PaddleCancelFailedError(cause)

@@ -63,7 +63,7 @@ description: "Task list for complete user data export"
 - [X] T017 [P] Run `yarn tsc --noEmit` and `yarn lint`; fix findings in the touched files only.
 - [X] T018 [P] Run `yarn vitest run` for the full suite; confirm no other test references `paddleWebhookSample` (`grep -rn paddleWebhookSample app src`; expected zero hits).
 - [X] T019 (steps 1–2 skipped: no feedback seeded; JSON/CSV/400/profile checked live via dev login) Walk through `specs/005-complete-user-data-export/quickstart.md` manual steps 1–5 against the running dev server (check for an existing one first; do not start a duplicate).
-- [ ] T020 In the PR description record per-field reasoning from `research.md` R1/R2 (why `role`/`lifetimeInvited` are included; `internalNotes` exclusion as accepted position; `banned*`/`image` follow-ups) and the breaking JSON key rename.
+- [X] T020 In the PR description record per-field reasoning from `research.md` R1/R2 (why `role`/`lifetimeInvited` are included; `internalNotes` exclusion as accepted position; `banned*`/`image` follow-ups) and the breaking JSON key rename.
 
 ## Dependencies & Order
 

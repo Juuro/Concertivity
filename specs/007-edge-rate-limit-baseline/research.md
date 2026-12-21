@@ -20,15 +20,15 @@ Sources: Vercel docs (WAF custom rules, Firewall CLI `vercel firewall rules`, Fi
 - **Rationale**: Negated conditions (`neg: true`) inside the same rule need no second `bypass` rule, so the plan's rule quota is only 1. Prefix `/api/` (trailing slash) avoids matching `/apixyz`.
 - **Alternatives**: separate `bypass` rule (extra quota use; bypass-rule support per plan unverified; ordering/priority risk); no exemption (rejected in Clarification Q1).
 
-## R4. Log-only observation (Clarification Q2)
+## R4. Rollout (Clarification Q4, supersedes the log-only plan)
 
-- **Decision**: Create with `--rate-limit-action log`, then `rules update ... --rate-limit-action rate_limit` after 7 days (not `deny`: FR-002 and all checks expect 429; confirm the status code in T016). Observe via `vercel firewall traffic list --rule <id>` and the dashboard Firewall > Traffic view.
-- **Rationale**: One rule lifecycle, same ID, documented in `docs/`.
-- **Open**: Whether log events include enough detail to see "would-be blocked" IPs on the target plan; verify during activation (see quickstart step 3). Observation review criterion: log-only mode records only requests over 300/min, so no legitimate IP (own IPs, known partners, normal users, known shared-NAT, office or campus ranges) may have over-limit events, and the top-IP list is scanned for heavy shared-network IPs; any over-limit IP is investigated before enforcing. This settles the deferred "near threshold" item.
+- **Decision**: The existing enabled rule `API baseline` (`rule_api_baseline_7dcx9i`) is updated in place with `rules update "API baseline" --data ...` and published. Its over-limit action becomes `rate_limit` (platform 429) instead of Deny (403). No log-only phase.
+- **Rationale**: The rule already enforces on the Hobby plan, which has a single rate-limit slot. A log-only phase would remove protection that exists today and may not be allowed on the plan. A recent-traffic review (`vercel firewall traffic list --rule ...`) before the change covers the false-positive risk.
+- **Alternatives**: log-only trial (rejected: loses protection, unverified on Hobby); delete and recreate (rejected: gap in protection); add a second rule (impossible on Hobby, one slot).
 
 ## R5. Plan eligibility (Clarification Q3, FR-008)
 
-- **Decision**: Unverified by docs search; must be confirmed by a human with dashboard/CLI access before activation. Check: `vercel firewall rules list` (rule count), try `rules add --no-enable`. If it fails or quota is full, stop per Q3.
+- **Decision**: Confirmed from the dashboard on 2026-12-21: Hobby plan, one rate-limit rule allowed, held by the existing enabled rule `API baseline`. The rule is updated in place (R4). If it cannot be updated, stop per Q3 and leave it unchanged.
 - **Rationale**: Issue already notes the Vercel MCP returned 404 on firewall config; plan limits for rate-limit rules vary by plan and change over time, so docs memory is not authoritative.
 
 ## R6. Tooling

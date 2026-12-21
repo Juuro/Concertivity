@@ -106,11 +106,10 @@ describe("edge rate-limit rule (ADR 0004 baseline)", () => {
     )
   })
 
-  it("leaves the on/off state to the CLI and uses a known over-limit action", () => {
+  it("leaves the on/off state to the CLI and answers over-limit requests with a 429", () => {
     expect(rule).not.toHaveProperty("active")
-    expect(["log", "rate_limit"]).toContain(
-      rule.action.mitigate.rateLimit.action
-    )
+    // "rate_limit" is the platform's 429 response; "deny" would be a 403 block.
+    expect(rule.action.mitigate.rateLimit.action).toBe("rate_limit")
   })
 
   it("does not exempt auth paths", () => {

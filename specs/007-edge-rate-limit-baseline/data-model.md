@@ -6,7 +6,7 @@ No database, Prisma or application data changes. The only "entity" is configurat
 
 | Field | Value |
 |-------|-------|
-| name | `API per-IP flood guard` |
+| name | `API baseline` (existing rule, id `rule_api_baseline_7dcx9i`) |
 | description | `ADR 0004 edge baseline: 300 req/min per IP on /api/*` |
 | conditions (AND) | path starts with `/api/`; NOT path equals each exact cron path from `vercel.json` (`/api/cron/feedback-github-sync`, `/api/cron/feedback-retention`, `/api/cron/paddle-reconcile`); NOT path equals `/api/paddle/webhook` |
 | action | `rate_limit` |
@@ -14,14 +14,14 @@ No database, Prisma or application data changes. The only "entity" is configurat
 | rate_limit.window | 60 s |
 | rate_limit.limit | 300 |
 | rate_limit.keys | `ip` |
-| rate_limit.action | `log` (days 0 to 7), then `rate_limit` (platform 429 response; `deny` would return a different status) |
-| enabled | off at creation (`--no-enable`); on at go-live (T007). Not part of the contract JSON. |
+| rate_limit.action | `rate_limit` (platform 429); was Deny (403) before the update |
+| enabled | on, and stays on during the update. Not part of the contract JSON. |
 
 ### State transitions
 
-`not configured` → `log-only (go-live, day 0)` → `enforcing (day 7+, after review)` → optional `disabled` (rollback).
-Pre-condition for the first transition: plan eligibility confirmed (FR-008). If not eligible: stays `not configured`, finding recorded.
+`enforcing (Deny 403, no exemptions)` → `enforcing (rate_limit 429, exemptions)` by an in-place update, no disabled gap. Optional rollback: restore the recorded pre-update definition. Disabling the rule is a last resort.
+If the update is refused: the rule stays as it is and the finding is recorded (FR-008).
 
-## Go-live record (in docs)
+## Record (in docs)
 
-- go-live date, enforce-by date (go-live + 7 days), reviewer, rule ID, outcome of log review.
+- Plan and rule ID, full definition before the update, result of the pre-update traffic review, date of the update, whether `--data` was accepted, preview coverage, 14-day watch outcome.

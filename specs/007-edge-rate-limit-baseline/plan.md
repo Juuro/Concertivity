@@ -6,7 +6,7 @@
 
 ## Summary
 
-Add one Vercel Firewall custom rule: `rate_limit`, fixed window 60 s, 300 requests, keyed on client IP, scoped to `/api/` with the three exact cron paths and `/api/paddle/webhook` excluded. Roll out log-only for 7 days, then switch the follow-up action to `rate_limit` (platform 429). This is configuration plus documentation; no application code or schema changes. Deliverables: the rule definition (`contracts/firewall-rule.json`), an operator doc `docs/runbooks/edge-rate-limit.md` (rule, verify, rollback, go-live record), and a reminder for the 7-day enforce step. Activation needs a human with Firewall access (issue is `ready-for-human`).
+Add one Vercel Firewall custom rule: `rate_limit`, fixed window 60 s, 300 requests, keyed on client IP, scoped to `/api/` with the three exact cron paths and `/api/paddle/webhook` excluded. The project already has an enabled enforcing rule (`API baseline`, Deny 403, no exemptions) in the plan's only rate-limit slot, so the rule is updated in place (exemptions added, over-limit action `rate_limit` for a platform 429) with no log-only phase (Clarification Q4). This is configuration plus documentation; no application code or schema changes. Deliverables: the rule definition (`contracts/firewall-rule.json`), an operator doc `docs/runbooks/edge-rate-limit.md` (rule, verify, rollback, record). Activation needs a human with Firewall access (issue is `ready-for-human`).
 
 ## Technical Context
 
@@ -24,7 +24,7 @@ Add one Vercel Firewall custom rule: `rate_limit`, fixed window 60 s, 300 reques
 
 **Performance Goals**: No added latency for allowed traffic; excess traffic stopped before function invocation.
 
-**Constraints**: Rule quota and rate-limit availability on the current plan unverified (FR-008). Rate limits are not expressible in `vercel.json` with `log`, so CLI/dashboard/API is the only path. Exempt paths rely on in-app auth.
+**Constraints**: Hobby plan, one rate-limit rule slot, already used by the existing `API baseline` rule (FR-008, Q4). Rate limits are not expressible in `vercel.json`, so CLI/dashboard/API is the only path. Exempt paths rely on in-app auth.
 
 **Scale/Scope**: One rule, one project.
 
@@ -77,7 +77,7 @@ app/api/__tests__/edge-rate-limit-rule.test.ts   # asserts exempt paths map to r
 
 ## Phases
 
-- **Phase 0 (research.md)**: done. Resolved: rule mechanism, exemptions via negated conditions, log-to-rate_limit lifecycle, review criterion (no legitimate over-limit events), preview coverage, tooling. Open item: plan eligibility, human-verified in quickstart step 1.
+- **Phase 0 (research.md)**: done. Resolved: rule mechanism, exemptions via negated conditions, update-in-place lifecycle (Q4), preview coverage, tooling. Open item: plan eligibility, human-verified in quickstart step 1.
 - **Phase 1**: data-model.md, contracts/, quickstart.md done.
 
 ## Risks

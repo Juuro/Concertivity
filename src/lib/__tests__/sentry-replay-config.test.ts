@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   REPLAY_ON_ERROR_SAMPLE_RATE,
@@ -13,9 +13,11 @@ const sentryMock = vi.hoisted(() => ({
 }))
 
 vi.mock("@sentry/nextjs", () => sentryMock)
-vi.mock("@/lib/posthog-client", () => ({
+const posthogMock = vi.hoisted(() => ({
   initPostHogIfConsented: vi.fn(() => Promise.resolve()),
 }))
+
+vi.mock("@/lib/posthog-client", () => posthogMock)
 
 describe("sentry replay config", () => {
   it("never records sessions that have no error", () => {
@@ -42,6 +44,13 @@ describe("instrumentation-client wiring", () => {
     vi.resetModules()
     sentryMock.init.mockClear()
     sentryMock.replayIntegration.mockClear()
+    posthogMock.initPostHogIfConsented.mockReset()
+    posthogMock.initPostHogIfConsented.mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
   })
 
   it("passes the error-only replay config to Sentry", async () => {
@@ -54,5 +63,33 @@ describe("instrumentation-client wiring", () => {
     const options = sentryMock.init.mock.calls[0][0]
     expect(options.replaysSessionSampleRate).toBe(0)
     expect(options.replaysOnErrorSampleRate).toBe(1)
+  })
+
+  it("keeps error-only replay in production and exports the router hook", async () => {
+    vi.stubEnv("NODE_ENV", "production")
+
+    const mod = await import("../../../instrumentation-client")
+
+    const options = sentryMock.init.mock.calls[0][0]
+    expect(options.replaysSessionSampleRate).toBe(0)
+    expect(options.tracesSampleRate).toBe(0.1)
+    expect(mod.onRouterTransitionStart).toBe(
+      sentryMock.captureRouterTransitionStart
+    )
+  })
+
+  it("logs and carries on when PostHog initialization fails", async () => {
+    const error = new Error("posthog down")
+    posthogMock.initPostHogIfConsented.mockRejectedValue(error)
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    await import("../../../instrumentation-client")
+    await vi.waitFor(() => expect(consoleError).toHaveBeenCalled())
+
+    expect(consoleError).toHaveBeenCalledWith(
+      "PostHog initialization failed",
+      error
+    )
+    expect(sentryMock.init).toHaveBeenCalledTimes(1)
   })
 })

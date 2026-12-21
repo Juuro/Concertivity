@@ -1,5 +1,7 @@
 # Design Document: Concertivity
 
+> **Legacy.** The refined design system (colors, type, components, voice) lives at https://claude.ai/artifact/EogyCPp8xD977T8otPoFDM and takes precedence for new UI/UX. Values below (e.g. `#FF006E`, Inter/Montserrat) are superseded.
+
 ## 1. Project Overview
 
 **Concertivity** is a personal concert tracking and discovery platform. It allows users to log their live music experiences, visualize their history through data and maps, and share their journey with a community of music fans.

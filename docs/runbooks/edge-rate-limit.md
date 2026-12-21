@@ -2,7 +2,7 @@
 
 Feature spec: `specs/007-edge-rate-limit-baseline/` · Issue: #452 · Decision: [ADR 0004](../adr/0004-shared-rate-limit-store.md) (Accepted)
 
-**Status**: The rule already exists and is enforcing. It is the Vercel firewall rule `API baseline` (`rule_api_baseline_7dcx9i`) on the Hobby plan, which is the plan's only rate-limit slot. As seen in the dashboard on 2026-12-21 it was: path starts with `/api`, fixed window, 60 s, 300 requests, key IP address, action Deny (403), no exemptions in the visible part. Decision (spec Clarification Q4): keep it enforcing, update it in place to the definition below (exemptions for cron and webhook, platform 429 instead of 403), and skip a log-only phase. The update was made on 2026-12-21 (in the dashboard editor) and verified by `rules inspect` and burst tests; the rule now matches the definition below. See the Record for the evidence and for what is still open. The 14-day watch ends on 2027-01-04.
+**Status**: The rule already exists and is enforcing. It is the Vercel firewall rule `API baseline` (`rule_api_baseline_7dcx9i`) on the Hobby plan, which is the plan's only rate-limit slot. As seen in the dashboard on 2026-12-21 it was: path starts with `/api`, fixed window, 60 s, 300 requests, key IP address, action Deny (403), no exemptions in the visible part. Decision (spec Clarification Q4): keep it enforcing, update it in place to the definition below (exemptions for cron and webhook, platform 429 instead of 403), and skip a log-only phase. The update was made on 2026-12-21 (in the dashboard editor) and checked with `rules inspect` and burst tests; the rule matches the definition below and enforces. The auth-flow check, a second-IP check and the function-log check are still open. See the Record. The 14-day watch ends on 2027-01-04.
 
 ## Purpose
 
@@ -19,7 +19,7 @@ Source of truth: `specs/007-edge-rate-limit-baseline/contracts/firewall-rule.jso
 | Limit | 300 requests per 60 s window, fixed window |
 | Key | client IP |
 | Over-limit action | `rate_limit` (platform HTTP 429; the old rule used Deny, HTTP 403) |
-| Environments | Project-level rule: applies to production and preview deployments (verify, task T025) |
+| Environments | Project-level rule: applies to production and preview deployments (verified 2026-12-21, task T025) |
 
 ```json
 {
@@ -54,7 +54,7 @@ Plan eligibility (FR-008): confirmed. The project is on Hobby, which allows one 
 | `/api/cron/feedback-github-sync`, `/api/cron/feedback-retention`, `/api/cron/paddle-reconcile` (exact, as in `vercel.json`) | Vercel Cron calls, system to system | Each route requires `Authorization: Bearer $CRON_SECRET` (`app/api/cron/*/route.ts`) |
 | `/api/paddle/webhook` | Paddle retry bursts after an outage can exceed 300/min from few IPs | `paddle-signature` header verified before processing (`app/api/paddle/webhook/route.ts`) |
 
-Auth paths (`/api/auth/*`) are **not** exempt. At normal use they stay far below 300/min per IP; they are checked after the update. A Vitest guard (`app/api/edge-rate-limit-rule.test.ts`) fails if the exempt paths or the 300/60 s values drift from the contract file, if a cron in `vercel.json` is not exempt or its route disappears, or if this runbook's JSON differs from the contract. A new cron must be added to the rule and the contract. The webhook reads its whole body before verifying the signature, so floods there are not limited at the edge; this residual risk is accepted (spec: exempt).
+Auth paths (`/api/auth/*`) are **not** exempt. At normal use they should stay far below 300/min per IP, but many users behind one shared address (office, university, mobile carrier NAT) share one bucket, so sign-in and OAuth callbacks could be throttled. The auth-flow check (T014) is still pending; if blocks show up in the 14-day watch, exempt `/api/auth/callback/` and record it. A Vitest guard (`app/api/edge-rate-limit-rule.test.ts`) fails if the exempt paths or the 300/60 s values drift from the contract file, if a cron in `vercel.json` is not exempt or its route disappears, or if this runbook's JSON differs from the contract. A new cron must be added to the rule and the contract. The webhook reads its whole body before verifying the signature, so floods there are not limited at the edge; this residual risk is accepted (spec: exempt).
 
 ## Commands
 

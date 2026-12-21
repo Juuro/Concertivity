@@ -2,7 +2,7 @@
 
 Feature spec: `specs/007-edge-rate-limit-baseline/` · Issue: #452 · Decision: [ADR 0004](../adr/0004-shared-rate-limit-store.md) (Accepted)
 
-**Status**: The rule already exists and is enforcing. It is the Vercel firewall rule `API baseline` (`rule_api_baseline_7dcx9i`) on the Hobby plan, which is the plan's only rate-limit slot. As seen in the dashboard on 2026-12-21 it was: path starts with `/api`, fixed window, 60 s, 300 requests, key IP address, action Deny (403), no exemptions in the visible part. Decision (spec Clarification Q4): keep it enforcing, update it in place to the definition below (exemptions for cron and webhook, platform 429 instead of 403), and skip a log-only phase. The update is pending; fill in the record at the end as steps happen.
+**Status**: The rule already exists and is enforcing. It is the Vercel firewall rule `API baseline` (`rule_api_baseline_7dcx9i`) on the Hobby plan, which is the plan's only rate-limit slot. As seen in the dashboard on 2026-12-21 it was: path starts with `/api`, fixed window, 60 s, 300 requests, key IP address, action Deny (403), no exemptions in the visible part. Decision (spec Clarification Q4): keep it enforcing, update it in place to the definition below (exemptions for cron and webhook, platform 429 instead of 403), and skip a log-only phase. The update was made on 2026-12-21 (in the dashboard editor) and verified by `rules inspect` and burst tests; the rule now matches the definition below. See the Record for the evidence and for what is still open. The 14-day watch ends on 2027-01-04.
 
 ## Purpose
 
@@ -61,16 +61,16 @@ Auth paths (`/api/auth/*`) are **not** exempt. At normal use they stay far below
 The repo is Yarn-only, so run the CLI through Yarn: `yarn dlx vercel@latest <args>`. Below, `vercel` means that. Use the current CLI: an old one (64.3.1 was checked) has `rules edit` and `rules reorder` instead of `rules update` and `rules move`, and fails with "Please specify a valid subcommand" on `rules update`. Select the team scope and link the project first (`vercel login`, `vercel link`).
 
 - List and inspect: `vercel firewall rules list --expand`, `vercel firewall rules inspect "API baseline" --json`
-- Update in place (`--data` replaces the whole rule and the contract has no `active` field, so `--enable` keeps it on explicitly): `vercel firewall rules update "API baseline" --data "$(cat specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json)" --enable --yes`, then `vercel firewall publish`. Changes are staged as a draft until published; the rule keeps enforcing until the draft is published. Afterwards run `rules inspect` again and confirm the rule is still enabled and matches the contract; if it is off, `vercel firewall rules enable "API baseline"` and publish.
+- Update in place (**untested**: the 2026-12-21 update was made in the dashboard editor, so whether `--data` and `--enable` are accepted for this rule is unverified; try it with `rules inspect` before and after, and use the dashboard editor if it fails. `--data` replaces the whole rule and the contract has no `active` field, so `--enable` keeps it on explicitly): `vercel firewall rules update "API baseline" --data "$(cat specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json)" --enable --yes`, then `vercel firewall publish`. Changes are staged as a draft until published; the rule keeps enforcing until the draft is published. Afterwards run `rules inspect` again and confirm the rule is still enabled and matches the contract; if it is off, `vercel firewall rules enable "API baseline"` and publish.
 - Traffic and blocks: Per-rule traffic is not available on Hobby: the CLI `traffic list` fails with "Observability Plus is required" and the dashboard rule Traffic page shows "Error loading data" (2026-12-21). Use the dashboard Firewall Overview and Logs where they show data, and user reports. Do not upgrade the plan for this feature.
 - If `--data` rejects the `rateLimit` object, update with flags: `vercel firewall rules update "API baseline" --condition '{"type":"path","op":"pre","value":"/api/"}' --condition '{"type":"path","op":"eq","value":"/api/cron/feedback-github-sync","neg":true}' --condition '{"type":"path","op":"eq","value":"/api/cron/feedback-retention","neg":true}' --condition '{"type":"path","op":"eq","value":"/api/cron/paddle-reconcile","neg":true}' --condition '{"type":"path","op":"eq","value":"/api/paddle/webhook","neg":true}' --action rate_limit --rate-limit-window 60 --rate-limit-requests 300 --rate-limit-keys ip --rate-limit-action rate_limit --yes`, then publish.
 
 ## Lifecycle
 
-1. **Before the update**: look for blocked legitimate IPs where the plan allows it (best effort, see Commands) and record the result below, or "unavailable on Hobby". This is not a precondition: the update only removes blocks (exemptions added, path narrowed, 403 becomes 429), so it cannot block anyone the old rule let through.
+1. **Before the update** (done 2026-12-21; per-rule traffic was unavailable on Hobby): look for blocked legitimate IPs where the plan allows it (best effort, see Commands) and record the result below, or "unavailable on Hobby". This is not a precondition: the update only removes blocks (exemptions added, path narrowed, 403 becomes 429), so it cannot block anyone the old rule let through.
 2. **Update in place and publish**: protection stays on throughout, so there is no gap on `/api/`.
 3. **Verify** (below), including cron, webhook and auth checks.
-4. **Watch for 14 days**: expect zero legitimate-user blocks; review the rule's traffic and any user reports (task T024).
+4. **Watch for 14 days** (from 2026-12-21 to 2027-01-04): expect zero legitimate-user blocks; review the rule's traffic and any user reports (task T024).
 
 ## Verify
 
@@ -78,11 +78,11 @@ Run the burst tests in `specs/007-edge-rate-limit-baseline/quickstart.md`: exemp
 
 ## Adjust
 
-Edit the contract file first, then run the update command above and publish. Keep this runbook's rule table in sync, and re-check that the rule is still enabled.
+Edit the contract file first, then apply it with the update command above (untested, see Commands) or the dashboard editor, and publish. Keep this runbook's rule table in sync, and re-check that the rule is still enabled.
 
 ## Rollback
 
-Restore the pre-update definition recorded below with `vercel firewall rules update "API baseline" --data ...` and publish. To switch the guard off entirely (this removes edge protection): `vercel firewall rules disable "API baseline"` and publish, or in the dashboard Project, Firewall, Custom rules, turn the rule off and publish.
+Restore the pre-update definition recorded below, in the dashboard editor (tested path) or with `vercel firewall rules update "API baseline" --data ...` (untested; drop the read-only `id`, `valid` and `validationErrors` fields and keep the rule enabled), and publish. To switch the guard off entirely (this removes edge protection): `vercel firewall rules disable "API baseline"` and publish, or in the dashboard Project, Firewall, Custom rules, turn the rule off and publish.
 
 ## Record
 

@@ -40,7 +40,7 @@ description: "Task list for edge rate-limit baseline"
 
 **Independent Test**: After publishing, `rules inspect` shows the contract definition and the rule still enabled; exempt paths and a normal API route behave as in quickstart steps 3 and 4.
 
-- [ ] T007 [US3] (HUMAN) Update in place: `yarn dlx vercel@latest firewall rules update "API baseline" --data "$(cat specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json)" --enable --yes`, then `vercel firewall publish` (quickstart step 2). Run `rules inspect "API baseline" --json` and confirm it is still enabled and matches the contract (cron paths and webhook excluded, over-limit action `rate_limit`). If `--data` rejects the `rateLimit` object, use the flag form from the runbook and record that.
+- [X] T007 [US3] (HUMAN) (done 2026-12-21 through the dashboard editor, not the CLI command below; `rules inspect` afterwards matched the contract and the bursts confirmed it is live; the CLI `--data` path stays untested) Update in place: `yarn dlx vercel@latest firewall rules update "API baseline" --data "$(cat specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json)" --enable --yes`, then `vercel firewall publish` (quickstart step 2). Run `rules inspect "API baseline" --json` and confirm it is still enabled and matches the contract (cron paths and webhook excluded, over-limit action `rate_limit`). If `--data` rejects the `rateLimit` object, use the flag form from the runbook and record that.
 - [X] T008 [US3] After T007, fill the "Updated on", "`--data` accepted" rows of the runbook Record in `docs/runbooks/edge-rate-limit.md`.
 
 ## Phase 4: User Story 2 - Legitimate system callers not blocked (Priority: P1)

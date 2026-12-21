@@ -1,0 +1,28 @@
+{
+  "name": "API per-IP flood guard",
+  "description": "ADR 0004 edge baseline: 300 req/min per IP on /api/*",
+  "active": false,
+  "conditionGroup": [
+    {
+      "conditions": [
+        { "type": "path", "op": "pre", "value": "/api/" },
+        { "type": "path", "op": "eq", "value": "/api/cron/feedback-github-sync", "neg": true },
+        { "type": "path", "op": "eq", "value": "/api/cron/feedback-retention", "neg": true },
+        { "type": "path", "op": "eq", "value": "/api/cron/paddle-reconcile", "neg": true },
+        { "type": "path", "op": "eq", "value": "/api/paddle/webhook", "neg": true }
+      ]
+    }
+  ],
+  "action": {
+    "mitigate": {
+      "action": "rate_limit",
+      "rateLimit": {
+        "algo": "fixed_window",
+        "window": 60,
+        "limit": 300,
+        "keys": ["ip"],
+        "action": "log"
+      }
+    }
+  }
+}

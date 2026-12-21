@@ -4,10 +4,12 @@
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
+  provider   = "postgresql"
+  extensions = [pg_trgm]
 }
 
 // ============================================
@@ -144,6 +146,7 @@ model Concert {
   @@index([userId])
   @@index([date])
   @@index([normalizedCity])
+  @@index([venue(ops: raw("gin_trgm_ops"))], type: Gin, map: "concert_venue_trgm_idx")
   @@map("concert")
 }
 

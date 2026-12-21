@@ -2,7 +2,7 @@
 
 Feature spec: `specs/007-edge-rate-limit-baseline/` · Issue: #452 · Decision: [ADR 0004](../adr/0004-shared-rate-limit-store.md)
 
-**Status**: Not yet activated. Fill in the Go-live record when the rule goes live.
+**Status**: As of 2026-12-21 the project is on the Hobby plan and already has an enabled rate-limit rule, `API baseline` (`rule_api_baseline_7dcx9i`), seen in the Vercel dashboard: path starts with `/api`, fixed window, 60 s, 300 requests, key IP address, action Deny (403). The visible part of that rule has no exemptions, so cron and webhook paths are not excluded yet. It occupies the plan's rate-limit slot, so this runbook adopts it (see "Plan eligibility") instead of adding a second rule. The target definition below is not applied yet, and the log-only phase is open for decision. Fill in the Go-live record as steps happen.
 
 ## Purpose
 

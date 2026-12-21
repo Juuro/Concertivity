@@ -1,6 +1,6 @@
 # 0004. Shared rate-limit store with in-memory degradation
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-21
 
 ## Context

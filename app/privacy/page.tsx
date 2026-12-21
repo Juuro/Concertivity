@@ -349,7 +349,11 @@ export default function PrivacyPage() {
             <ul>
               <li>
                 <strong>Right of access (Art. 15):</strong> Obtain confirmation
-                as to whether we process your data and a copy of your data.
+                as to whether we process your data and a copy of your data. The
+                export in your settings includes your profile and account
+                status, concert history, subscription and recent billing events,
+                and the feedback you submitted. Internal triage notes that
+                admins add to feedback are not part of the export.
               </li>
               <li>
                 <strong>Right to rectification (Art. 16):</strong> Request

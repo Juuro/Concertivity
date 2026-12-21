@@ -30,6 +30,10 @@ const rule = JSON.parse(readFileSync(rulePath, "utf8")) as {
 const conditions = rule.conditionGroup[0].conditions
 
 describe("edge rate-limit rule (ADR 0004 baseline)", () => {
+  it("has a single condition group, so no group goes unchecked", () => {
+    expect(rule.conditionGroup).toHaveLength(1)
+  })
+
   it("limits 300 requests per 60 seconds per IP", () => {
     const { action, rateLimit } = rule.action.mitigate
     expect(action).toBe("rate_limit")

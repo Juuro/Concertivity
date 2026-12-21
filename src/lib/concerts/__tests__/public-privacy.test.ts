@@ -40,6 +40,33 @@ describe("applyPublicProfilePrivacy", () => {
       })
     })
 
+    it("removes the festival, whose name identifies the place", () => {
+      const input = concert({
+        isFestival: true,
+        festival: { fields: { name: "Glastonbury", url: "https://example.org" } },
+      })
+
+      const [out] = applyPublicProfilePrivacy([input], {
+        ...visible,
+        hideLocation: true,
+      })
+
+      expect(out.festival).toBeNull()
+      expect(JSON.stringify(out)).not.toContain("Glastonbury")
+      expect(input.festival).not.toBeNull()
+    })
+
+    it("keeps the festival when hide location is off", () => {
+      const input = concert({
+        isFestival: true,
+        festival: { fields: { name: "Glastonbury" } },
+      })
+
+      const [out] = applyPublicProfilePrivacy([input], visible)
+
+      expect(out.festival).toEqual({ fields: { name: "Glastonbury" } })
+    })
+
     it("blanks the date of upcoming concerts only", () => {
       const past = concert({ id: "past", date: "2026-01-15T20:00:00.000Z" })
       const future = concert({ id: "future", date: "2026-12-24T20:00:00.000Z" })

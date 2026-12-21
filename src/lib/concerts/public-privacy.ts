@@ -40,6 +40,8 @@ export function applyPublicProfilePrivacy(
 
     if (hideLocation) {
       result.venue = null
+      // A festival name (e.g. "Glastonbury") identifies the place.
+      result.festival = null
       result.city = { lat: 0, lon: 0 }
       result.fields = {
         ...item.fields,

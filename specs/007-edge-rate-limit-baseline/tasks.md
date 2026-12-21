@@ -49,7 +49,7 @@ description: "Task list for edge rate-limit baseline"
 
 **Independent Test**: Burst above 300/min against exempt paths never yields a platform 429 or 403; auth flows succeed.
 
-- [X] T013 [US2] (HUMAN) (done 2026-12-21, results in the runbook Record; the per-rule "no events" part is unobservable on Hobby) Exemption check (quickstart step 3): burst 400 requests at `/api/cron/paddle-reconcile` and `/api/paddle/webhook`; expect app responses (401/400/405), never a platform 429 or 403; no events for the rule on those paths.
+- [ ] T013 [US2] (HUMAN) (partly done 2026-12-21, results in the runbook Record: `paddle-reconcile` 394 x 401 and the webhook 359 x 405 on GET, no platform 429 or 403. Still open: a POST burst at the webhook, the other two cron paths, and a real Vercel Cron run; the per-rule "no events" part is unobservable on Hobby; the 41 and 6 requests with no HTTP code are unexplained) Exemption check (quickstart step 3): burst 400 requests at `/api/cron/paddle-reconcile` and `/api/paddle/webhook`; expect app responses (401/400/405), never a platform 429 or 403; no events for the rule on those paths.
 - [ ] T014 [US2] (HUMAN) Auth check: sign in, sign out, and complete one OAuth/session callback on production with the rule active; all succeed. Record results in the runbook.
 
 ## Phase 5: User Story 1 - Abusive volume blocked at the edge (Priority: P1)

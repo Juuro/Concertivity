@@ -1,3 +1,5 @@
+import type * as Sentry from "@sentry/nextjs"
+
 /**
  * Sentry Session Replay is error-only (issue #227, Option B).
  *
@@ -14,4 +16,4 @@ export const REPLAY_ON_ERROR_SAMPLE_RATE = 1.0
 
 export const replayIntegrationOptions = {
   stickySession: false,
-}
+} satisfies NonNullable<Parameters<typeof Sentry.replayIntegration>[0]>

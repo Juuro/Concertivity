@@ -126,9 +126,17 @@ export default function PrivacyPage() {
                 name) may be included in error reports so we can associate
                 issues with accounts and fix them faster. You can turn off
                 inclusion of your identifier in error reports at any time in{" "}
-                <a href="/settings">Settings</a>. <em>Legal basis:</em>{" "}
-                Legitimate interest in service stability and quality (Art.
-                6(1)(f) GDPR).
+                <a href="/settings">Settings</a>. If an error occurs in your
+                session, Sentry may also record a session replay (a masked
+                recording of the page and your interactions leading up to the
+                error) so we can reproduce and fix the problem. Your browser
+                briefly keeps this recording in memory only. Nothing is sent to
+                Sentry unless an error occurs, and no replay is stored for
+                sessions without an error. The replay does not store any cookie
+                or other identifier on your device. The Settings option above
+                controls only the identifier; it does not turn off error replay.{" "}
+                <em>Legal basis:</em> Legitimate interest in service stability
+                and quality (Art. 6(1)(f) GDPR).
               </li>
               <li>
                 <strong>
@@ -201,8 +209,10 @@ export default function PrivacyPage() {
                 (Sentry Inc. / Functional Software Inc.) – we send error reports
                 and performance data to Sentry. When you are logged in and have
                 not opted out in Settings, an internal user ID (no email) is
-                included so we can correlate errors with accounts. Data may be
-                processed in the USA; transfers are governed by Standard
+                included so we can correlate errors with accounts. Sentry also
+                processes session replay data, which is sent to Sentry only when
+                an error occurs (text and media are masked by default). Data may
+                be processed in the USA; transfers are governed by Standard
                 Contractual Clauses or the EU-US Data Privacy Framework. We have
                 a data processing agreement with Sentry in accordance with Art.
                 28 GDPR.
@@ -500,10 +510,10 @@ export default function PrivacyPage() {
             <p>
               <strong>Legal basis:</strong> Consent (Art. 6(1)(a) GDPR and,
               where applicable, § 25 TTDSG for storage/access on your end
-              device). We do not activate PostHog analytics or session replay
-              before your consent. You may withdraw consent at any time for
-              future processing, without affecting processing performed before
-              withdrawal.
+              device). We do not activate PostHog analytics or PostHog session
+              replay before your consent. You may withdraw consent at any time
+              for future processing, without affecting processing performed
+              before withdrawal.
             </p>
             <p>
               The use of storage and similar technologies is carried out in

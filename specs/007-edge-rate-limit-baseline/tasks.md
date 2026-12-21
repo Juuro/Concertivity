@@ -58,7 +58,7 @@ description: "Task list for edge rate-limit baseline"
 
 **Independent Test**: Quickstart step 4.
 
-- [ ] T016 [US1] (HUMAN) (partly done 2026-12-21: 301 x 200 then 95 x 429, no 403, in the runbook Record; still open: second IP, page route from the limited IP, function logs) Verify enforcement (quickstart step 4): about 300 normal responses then HTTP 429s (not 403; if the status differs, correct FR-002 and the docs) from one IP; function logs show no invocations for the 429s; a second IP is unaffected (FR-003); a page route such as `/` from the blocked IP is still served (FR-007); allowed requests unchanged (FR-010).
+- [ ] T016 [US1] (HUMAN) (partly done 2026-12-21: 301 x 200 then 95 x 429, no 403, in the runbook Record; page route from the limited IP served 200 on a preview; still open: second IP, function logs (CLI log query inconclusive)) Verify enforcement (quickstart step 4): about 300 normal responses then HTTP 429s (not 403; if the status differs, correct FR-002 and the docs) from one IP; function logs show no invocations for the 429s; a second IP is unaffected (FR-003); a page route such as `/` from the blocked IP is still served (FR-007); allowed requests unchanged (FR-010).
 
 ## Phase 6: User Story 4 - Documented for the operator (Priority: P2)
 
@@ -98,7 +98,7 @@ description: "Task list for edge rate-limit baseline"
 
 - [ ] T023 (HUMAN) Have a second person who did not configure the rule follow `docs/runbooks/edge-rate-limit.md` to find the rule, confirm it is active and verify the exempt paths, then follow the Rollback steps on a throwaway copy or read them through; time it and record the result in the runbook Record, fixing any unclear step, per SC-004 and US4 independent test (partial)
 - [ ] T024 (HUMAN) Fourteen days after T007, check for legitimate-user blocks (user reports, and the dashboard Firewall Overview if it shows data; per-rule traffic is unavailable on Hobby), and record the outcome in the runbook Record, per SC-003 (partial)
-- [ ] T025 (HUMAN) Burst-test a preview deployment URL for `/api/bands/search?q=a` after T007 and record in `docs/runbooks/edge-rate-limit.md` whether the rule applies to preview deployments, correcting the "Environments" row if it does not, per spec edge case "preview environments" and plan: research R7 (partial)
+- [X] T025 (HUMAN) (done 2026-12-21, in the runbook Record) Burst-test a preview deployment URL for `/api/bands/search?q=a` after T007 and record in `docs/runbooks/edge-rate-limit.md` whether the rule applies to preview deployments, correcting the "Environments" row if it does not, per spec edge case "preview environments" and plan: research R7 (partial)
 - [X] T026 Extend `app/api/edge-rate-limit-rule.test.ts` to parse the first json block in `docs/runbooks/edge-rate-limit.md` and assert it deep-equals `specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json`, so the runbook copy cannot drift, per FR-009 (partial)
 - [X] T027 Revise spec, plan, research, data-model, quickstart, runbook, contract and tasks for Clarification Q4 (existing enforcing rule kept, exemptions added, log-only phase dropped), and require the over-limit action `rate_limit` in the guard test.
 

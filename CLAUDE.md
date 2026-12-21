@@ -42,6 +42,15 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
 - Admin routes/actions require `session.user.role === "admin"`.
 - Public profile pages must return not found for users without public visibility.
 
+## Design System (Source of Truth for New UI/UX)
+
+- Concertivity design system: https://claude.ai/artifact/EogyCPp8xD977T8otPoFDM
+- Read it before any UI/UX addition (new component, page, form, dialog, chart, copy, icon): `mcp__claude-artifacts__read_file` with `path: "project/README.md"` (also `project/tokens.json`, `components/<Comp>/README.md`). If artifact tools are unavailable, say so; never guess token values.
+- Follow it for: semantic color tokens (no raw hex), Rubik type scale, 4-pt spacing, radii, motion, Lucide icons, voice/copy rules (sentence case, verb-first buttons), and the listed components (Button, Tag, TextField, Card, Dialog, Toast, etc.). Reuse a system component pattern before inventing one.
+- Map design tokens to SCSS variables in `src/styles/variables.scss`; keep SCSS-modules rule from Hard Rules. Token not yet in SCSS: add it there, do not hardcode.
+- Existing web UI is not yet migrated. Do not restyle untouched screens; use the system for new/changed UI and mention any conflict with legacy styles (`DESIGN.md` is legacy, system wins on conflict).
+- UI specs/plans (`.specify/`, `specs/`) must cite which system components/tokens they use.
+
 ## UI/UX & A11y Conventions
 
 - Use semantic HTML and visible focus states.

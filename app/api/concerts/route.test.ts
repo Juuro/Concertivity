@@ -1,11 +1,16 @@
 // @vitest-environment node
+import * as Sentry from "@sentry/nextjs"
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { auth, getSession } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { getConcertsPaginated } from "@/lib/concerts/pagination"
 import type { TransformedConcert } from "@/lib/concerts/types"
-import { GET } from "./route"
+import { createConcert } from "@/lib/concerts/mutations/create"
+import { revalidateConcertCaches } from "@/lib/concerts/revalidate"
+import { ConcertAlreadyExistsError } from "@/lib/concerts/errors"
+import { getOrCreateFestival } from "@/lib/festivals"
+import { GET, POST } from "./route"
 
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
@@ -33,6 +38,9 @@ const authGetSession = auth.api.getSession as unknown as ReturnType<
   typeof vi.fn
 >
 const helperGetSession = vi.mocked(getSession)
+const create = vi.mocked(createConcert)
+const revalidate = vi.mocked(revalidateConcertCaches)
+const festival = vi.mocked(getOrCreateFestival)
 
 const ALICE = {
   id: "alice-id",
@@ -312,5 +320,139 @@ describe("GET /api/concerts: conflicting and invalid params", () => {
     await get("bandSlug=x")
 
     expect(paginated.mock.calls[0][1]).toBe(20)
+  })
+})
+
+describe("GET /api/concerts: shared filters", () => {
+  it("passes bandSlug, year and city filters through", async () => {
+    await get("bandSlug=metallica&year=2024&city=Berlin")
+
+    expect(paginated.mock.calls[0][3]).toEqual({
+      bandSlug: "metallica",
+      year: 2024,
+      city: "Berlin",
+    })
+  })
+
+  it("does not look up a user or read the session without a target", async () => {
+    await get("bandSlug=metallica")
+
+    expect(findUnique).not.toHaveBeenCalled()
+    expect(helperGetSession).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/concerts", () => {
+  const validBody = {
+    date: "2026-06-01",
+    venue: "Columbiahalle",
+    latitude: 52.5,
+    longitude: 13.4,
+    bandIds: [{ bandId: "b1", isHeadliner: true }],
+  }
+
+  function post(body: unknown) {
+    return POST(
+      new NextRequest("http://localhost/api/concerts", {
+        method: "POST",
+        body: JSON.stringify(body),
+      })
+    )
+  }
+
+  beforeEach(() => {
+    authGetSession.mockResolvedValue(sessionFor("alice-id"))
+    create.mockResolvedValue({ id: "new-concert" } as never)
+  })
+
+  it("returns 401 without a session", async () => {
+    authGetSession.mockResolvedValue(null)
+
+    const res = await post(validBody)
+
+    expect(res.status).toBe(401)
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it.each(["venue", "latitude", "longitude"])(
+    "returns 400 when %s is missing",
+    async (field) => {
+      const res = await post({ ...validBody, [field]: undefined })
+
+      expect(res.status).toBe(400)
+      expect(create).not.toHaveBeenCalled()
+    }
+  )
+
+  it("creates the concert for the session user and revalidates caches", async () => {
+    const res = await post({ ...validBody, cost: "49.5" })
+
+    expect(res.status).toBe(201)
+    expect(await res.json()).toEqual({ id: "new-concert" })
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "alice-id",
+        venue: "Columbiahalle",
+        cost: 49.5,
+        isFestival: false,
+        bandIds: validBody.bandIds,
+      })
+    )
+    expect(revalidate).toHaveBeenCalledWith("alice-id")
+  })
+
+  it.each([undefined, null, ""])("treats cost=%j as no cost", async (cost) => {
+    await post({ ...validBody, cost })
+
+    expect(create.mock.calls[0][0].cost).toBeUndefined()
+  })
+
+  it("creates a festival from its name when no festivalId is given", async () => {
+    festival.mockResolvedValue({ id: "fest-1" } as never)
+
+    await post({ ...validBody, isFestival: true, festivalName: "Rock am Ring" })
+
+    expect(festival).toHaveBeenCalledWith("Rock am Ring", undefined, "alice-id")
+    expect(create.mock.calls[0][0]).toMatchObject({
+      isFestival: true,
+      festivalId: "fest-1",
+    })
+  })
+
+  it("uses a provided festivalId without creating a festival", async () => {
+    await post({
+      ...validBody,
+      isFestival: true,
+      festivalName: "Rock am Ring",
+      festivalId: "fest-9",
+    })
+
+    expect(festival).not.toHaveBeenCalled()
+    expect(create.mock.calls[0][0].festivalId).toBe("fest-9")
+  })
+
+  it("returns 409 with the edit path when the concert already exists", async () => {
+    create.mockRejectedValue(new ConcertAlreadyExistsError("existing-1"))
+
+    const res = await post(validBody)
+
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({
+      concertId: "existing-1",
+      editPath: "/concerts/edit/existing-1",
+    })
+    expect(revalidate).not.toHaveBeenCalled()
+  })
+
+  it("returns 500 and reports unexpected errors", async () => {
+    const boom = new Error("db down")
+    create.mockRejectedValue(boom)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+
+    const res = await post(validBody)
+
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: "Failed to create concert" })
+    expect(Sentry.captureException).toHaveBeenCalledWith(boom)
   })
 })

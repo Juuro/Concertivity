@@ -324,8 +324,8 @@ describe("GET /api/concerts: conflicting and invalid params", () => {
 })
 
 describe("GET /api/concerts: shared filters", () => {
-  it("passes bandSlug, year and city filters through", async () => {
-    findUnique.mockResolvedValue(ALICE)
+  it("passes bandSlug, year and city filters through when location is visible", async () => {
+    findUnique.mockResolvedValue({ ...ALICE, hideLocationPublic: false })
 
     await get("username=alice&bandSlug=metallica&year=2024&city=Berlin")
 
@@ -334,6 +334,31 @@ describe("GET /api/concerts: shared filters", () => {
       isPublic: true,
       bandSlug: "metallica",
       year: 2024,
+      city: "Berlin",
+    })
+  })
+
+  it("ignores city and year filters for another viewer when location is hidden", async () => {
+    findUnique.mockResolvedValue(ALICE)
+
+    await get("username=alice&bandSlug=metallica&year=2027&city=Berlin")
+
+    expect(paginated.mock.calls[0][3]).toEqual({
+      userId: ALICE.id,
+      isPublic: true,
+      bandSlug: "metallica",
+    })
+  })
+
+  it("keeps city and year filters for the owner even when location is hidden", async () => {
+    findUnique.mockResolvedValue(ALICE)
+    helperGetSession.mockResolvedValue(sessionFor(ALICE.id))
+
+    await get("username=alice&year=2027&city=Berlin")
+
+    expect(paginated.mock.calls[0][3]).toEqual({
+      userId: ALICE.id,
+      year: 2027,
       city: "Berlin",
     })
   })

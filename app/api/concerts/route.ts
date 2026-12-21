@@ -109,14 +109,18 @@ export async function GET(request: NextRequest) {
     filters.bandSlug = bandSlug
   }
 
+  // With hidden location, city and year filters would let a viewer probe the
+  // blanked city and upcoming dates (e.g. looping over cities). Ignore them.
+  const locationHidden = privacy?.hideLocation === true
+
   // Handle year filter
-  if (year) {
+  if (year && !locationHidden) {
     filters.year = year
   }
 
   // Handle city filter
   const city = searchParams.get("city") ?? undefined
-  if (city) {
+  if (city && !locationHidden) {
     filters.city = city
   }
 

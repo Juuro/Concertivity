@@ -359,5 +359,6 @@ model AppFeedback {
   @@index([triageStatus])
   @@index([priority])
   @@index([ownerUserId])
+  @@index([userId])
   @@map("app_feedback")
 }

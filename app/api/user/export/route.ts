@@ -53,12 +53,13 @@ export async function GET(request: NextRequest) {
         paddleCustomerId: true,
         createdAt: true,
         updatedAt: true,
+        emailVerified: true,
+        includeUserIdInErrorReports: true,
+        role: true,
+        lifetimeInvited: true,
       },
     })
 
-    if (!user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 })
-    }
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
@@ -94,7 +95,7 @@ export async function GET(request: NextRequest) {
           },
         })
       : []
-    const paddleWebhookSample = webhookEvents.map((e) => ({
+    const recentBillingEvents = webhookEvents.map((e) => ({
       id: e.id,
       eventType: e.eventType,
       createdAt: e.createdAt.toISOString(),
@@ -119,22 +120,27 @@ export async function GET(request: NextRequest) {
     const bandsById = new Map(supportingBands.map((b) => [b.id, b]))
 
     /**
-     * Export data structure containing user profile and concert attendance records.
-     * Implements GDPR Article 15 (Right of Access) — includes all personal data
-     * and related concert attendance history without sensitive internal fields.
+     * Export data structure for the GDPR Art. 15 (access) / Art. 20 (portability)
+     * download. CSV uses only `concerts`; JSON adds `feedback` below.
      *
-     * Fields included:
+     * Blocks:
      * - exportedAt: ISO timestamp of export generation
-     * - user: Profile data (id, email, name, username, preferences, privacy settings)
-     * - concerts: Complete concert attendance history with venues, dates, bands, costs, notes
+     * - user: profile, preferences, privacy settings, and account status
+     *   (emailVerified, role, lifetimeInvited)
+     * - subscription: Paddle subscription mirror
+     * - recentBillingEvents: last 10 redacted Paddle webhook events
+     * - concerts: attendance history with venues, dates, bands, costs, notes
+     * - feedback (JSON only): the user's own feedback submissions
      *
-     * Excluded: internalNotes, ownerUserId (triage fields), admin activity logs
+     * Excluded: triage fields on feedback (internalNotes, ownerUserId, status,
+     * priority, tags, GitHub link data), Account/Session rows (credentials,
+     * tokens), ban fields, admin activity logs.
      */
     const exportData = {
       exportedAt: new Date().toISOString(),
       user,
       subscription: subscriptionExport,
-      paddleWebhookSample,
+      recentBillingEvents,
       concerts: userConcerts.map((uc) => {
         const supportingActs = (
           parseSupportingActIds(uc.supportingActIds) ?? []
@@ -211,7 +217,7 @@ export async function GET(request: NextRequest) {
           headlinerNames,
           supportingNames,
           concert.cost ?? "",
-          user?.currency ?? "EUR",
+          user.currency,
           concert.notes ?? "",
         ])
       }
@@ -231,13 +237,38 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    return new NextResponse(JSON.stringify(exportData, null, 2), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json",
-        "Content-Disposition": `attachment; filename="${getExportFilename("json")}"`,
+    // Allow-list select: triage columns must never reach the export.
+    const feedbackRows = await prisma.appFeedback.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        category: true,
+        message: true,
+        createdAt: true,
+        pagePath: true,
+        userAgent: true,
       },
     })
+    const feedback = feedbackRows.map((f) => ({
+      id: f.id,
+      category: f.category,
+      message: f.message,
+      createdAt: f.createdAt.toISOString(),
+      pagePath: f.pagePath,
+      userAgent: f.userAgent,
+    }))
+
+    return new NextResponse(
+      JSON.stringify({ ...exportData, feedback }, null, 2),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Disposition": `attachment; filename="${getExportFilename("json")}"`,
+        },
+      }
+    )
   } catch (error) {
     Sentry.captureException(error)
     console.error("Error exporting user data:", error)

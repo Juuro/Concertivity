@@ -5,7 +5,7 @@ Sources: Vercel docs (WAF custom rules, Firewall CLI `vercel firewall rules`, Fi
 ## R1. Rule mechanism
 
 - **Decision**: One custom WAF rule with action `rate_limit`: fixed window 60 s, 300 requests, key `ip`.
-- **Rationale**: The `rate_limit` action supports a configurable follow-up action on exceed: `log`, `deny`, `challenge`, or `rate_limit` itself (the CLI default; returns the platform's 429 response, while `deny` is a block response with a different status). That maps directly to FR-012 (log-only first, then enforce) with a one-field change, no rule recreation.
+- **Rationale**: The `rate_limit` action supports a configurable follow-up action on exceed: `log`, `deny`, `challenge`, or `rate_limit` itself (the CLI default; returns the platform's 429 response, while `deny` is a block response with a different status). That lets the live rule switch from `deny` (403) to `rate_limit` (429) with a one-field change and no rule recreation (FR-001, FR-002, FR-012). A log-only phase is not used (Clarification Q4, R4).
 - **Alternatives**: `@vercel/firewall` `checkRateLimit()` in app code (runs after the function starts, so it does not stop invocations; contradicts FR-002). `vercel.json` `routes` with `mitigate` (only `deny` and `challenge` are supported there, no `log`, no rate-limit window; cannot do log-only).
 
 ## R2. Algorithm

@@ -180,7 +180,7 @@ describe("GET /api/concerts: hidden cost and notes", () => {
 
 describe("GET /api/concerts: owner gets full data", () => {
   it("via userOnly", async () => {
-    authGetSession.mockResolvedValue(sessionFor(ALICE.id))
+    helperGetSession.mockResolvedValue(sessionFor(ALICE.id))
 
     const body = await (await get("userOnly=true")).json()
 
@@ -276,7 +276,7 @@ describe("GET /api/concerts: conflicting and invalid params", () => {
   })
 
   it("returns only the session user's concerts when userOnly meets another userId", async () => {
-    authGetSession.mockResolvedValue(sessionFor(BOB.id))
+    helperGetSession.mockResolvedValue(sessionFor(BOB.id))
 
     await get(`userOnly=true&userId=${ALICE.id}`)
 
@@ -311,13 +311,13 @@ describe("GET /api/concerts: conflicting and invalid params", () => {
     ["-5", 1],
     ["35", 35],
   ])("clamps limit=%s to %s", async (raw, expected) => {
-    await get(`limit=${raw}`)
+    await get(`username=alice&limit=${raw}`)
 
     expect(paginated.mock.calls[0][1]).toBe(expected)
   })
 
   it("defaults limit to 20 when absent", async () => {
-    await get("bandSlug=x")
+    await get("username=alice")
 
     expect(paginated.mock.calls[0][1]).toBe(20)
   })
@@ -325,21 +325,33 @@ describe("GET /api/concerts: conflicting and invalid params", () => {
 
 describe("GET /api/concerts: shared filters", () => {
   it("passes bandSlug, year and city filters through", async () => {
-    await get("bandSlug=metallica&year=2024&city=Berlin")
+    findUnique.mockResolvedValue(ALICE)
+
+    await get("username=alice&bandSlug=metallica&year=2024&city=Berlin")
 
     expect(paginated.mock.calls[0][3]).toEqual({
+      userId: ALICE.id,
+      isPublic: true,
       bandSlug: "metallica",
       year: 2024,
       city: "Berlin",
     })
   })
 
-  it("does not look up a user or read the session without a target", async () => {
-    await get("bandSlug=metallica")
+  it.each([
+    ["no params", ""],
+    ["filters only", "bandSlug=metallica&year=2024&city=Berlin"],
+  ])(
+    "rejects an unscoped listing (%s) without touching data",
+    async (_n, q) => {
+      const res = await get(q)
 
-    expect(findUnique).not.toHaveBeenCalled()
-    expect(helperGetSession).not.toHaveBeenCalled()
-  })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: "A target user is required" })
+      expect(paginated).not.toHaveBeenCalled()
+      expect(findUnique).not.toHaveBeenCalled()
+    }
+  )
 })
 
 describe("POST /api/concerts", () => {

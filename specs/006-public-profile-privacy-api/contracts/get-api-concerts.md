@@ -19,6 +19,7 @@ Precedence: `userOnly` > `username` > `userId`. Lower-precedence params are igno
 |---|---|---|
 | 200 | Target found and viewer is owner, or target is public | `PaginatedConcerts` |
 | 400 | `username`/`userId` malformed (empty, too long) | `{"error":"Invalid parameters"}` |
+| 400 | No target (`userOnly`, `username` or `userId`), so no unscoped listing | `{"error":"A target user is required"}` |
 | 401 | `userOnly=true` without session | `{"error":"Unauthorized"}` |
 | 404 | Target missing **or** non-public, viewer is not the owner | `{"error":"User not found or not public"}`, identical for both |
 
@@ -35,4 +36,4 @@ Blanked values keep today's representation: `venue: null`, `city: {lat:0, lon:0}
 
 ## Compatibility
 
-Response shape is unchanged. The only differences are `attendance.cost` now being nulled when `hideCostPublic` is on, `attendance.notes` being null for non-owners, `?userId=` getting the same stripping as `?username=`, a 404 where `?userId=` for a non-public or missing user used to return an empty list, a `400` for malformed `username`/`userId`, and `limit` now clamped to 1–100 (default 20).
+Response shape is unchanged. The only differences are `attendance.cost` now being nulled when `hideCostPublic` is on, `attendance.notes` being null for non-owners, `?userId=` getting the same stripping as `?username=`, a 404 where `?userId=` for a non-public or missing user used to return an empty list, a `400` for malformed `username`/`userId`, a `400` when no target user is given (the unscoped listing exposed non-public users' concerts and had no consumers), and `limit` now clamped to 1–100 (default 20).

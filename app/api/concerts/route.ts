@@ -57,9 +57,7 @@ export async function GET(request: NextRequest) {
   let privacy: { hideLocation: boolean; hideCost: boolean } | null = null
 
   if (userOnly) {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    })
+    const session = await getSession(await headers())
 
     if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -97,6 +95,13 @@ export async function GET(request: NextRequest) {
         hideCost: target.hideCostPublic,
       }
     }
+  } else {
+    // No target user: an unscoped listing would expose concerts of non-public
+    // users. No consumer needs it, so require an explicit target.
+    return NextResponse.json(
+      { error: "A target user is required" },
+      { status: 400 }
+    )
   }
 
   // Handle bandSlug filter

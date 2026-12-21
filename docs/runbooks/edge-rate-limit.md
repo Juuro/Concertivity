@@ -92,9 +92,9 @@ Restore the pre-update definition recorded below with `vercel firewall rules upd
 | Rule ID | `rule_api_baseline_7dcx9i` |
 | Definition before the update | Captured with `rules inspect --json` on 2026-12-21 (JSON below): one condition, path starts with `/api` (no trailing slash), no exemptions; `rate_limit` with fixed window, 60 s, 300 requests, key IP, over-limit action `deny` (403); enabled, valid. Rollback copy. |
 | Pre-update traffic review (legitimate blocks) | Per-rule traffic unavailable on Hobby (CLI needs Observability Plus; dashboard rule Traffic page shows "Error loading data", 2026-12-21). Not a precondition. |
-| Updated on | _pending_ |
+| Updated on | 2026-12-21. `rules inspect --json` afterwards showed the contract definition exactly: `active: true`, `valid: true`, path `pre /api/` plus four negated `eq` exemptions (the three cron paths and `/api/paddle/webhook`), fixed window 60 s, 300 requests, key `ip`, over-limit action `rate_limit`. Whether the change was already published (not just a draft) is confirmed by the burst check below. |
 | Exempt-path and auth checks after the update | _pending_ |
-| `--data` accepted the `rateLimit` object | _pending_ |
+| `--data` accepted the `rateLimit` object | Not confirmed: the rule was edited in the dashboard editor on 2026-12-21 (screenshot), so the CLI `--data` path is untested. The contract JSON matches the stored shape. |
 | Preview deployments covered | _pending_ |
 | 14-day watch outcome | _pending_ |
 | Second-person runbook dry run (time) | _pending_ |

@@ -217,7 +217,7 @@ export async function GET(request: NextRequest) {
           headlinerNames,
           supportingNames,
           concert.cost ?? "",
-          user?.currency ?? "EUR",
+          user.currency,
           concert.notes ?? "",
         ])
       }

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import * as Sentry from "@sentry/nextjs"
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { auth } from "@/lib/auth"
@@ -160,6 +161,74 @@ describe("GET /api/user/export", () => {
       )
       expect(db.appFeedback.findMany).not.toHaveBeenCalled()
     })
+  })
+
+  describe("concert details", () => {
+    function richConcertRow() {
+      const base = concertRow()
+      return {
+        ...base,
+        cost: { toString: () => "42.50" },
+        supportingActIds: [
+          { bandId: "b2", sortOrder: 2 },
+          { bandId: "b1", sortOrder: 1 },
+          { bandId: "gone", sortOrder: 3 },
+        ],
+        concert: {
+          ...base.concert,
+          isFestival: true,
+          festival: {
+            name: "Fest",
+            slug: "fest",
+            url: "https://fest.example",
+          },
+        },
+      }
+    }
+
+    beforeEach(() => {
+      db.userConcert.findMany.mockResolvedValue([richConcertRow()] as never)
+      db.band.findMany.mockResolvedValue([
+        { id: "b1", name: "Opener", slug: "opener" },
+        { id: "b2", name: "Second", slug: "second" },
+      ] as never)
+    })
+
+    it("resolves supporting acts in order, festival and cost in JSON", async () => {
+      const body = await json(await get("json"))
+      const concert = (body.concerts as Record<string, unknown>[])[0]
+      expect(concert.supportingActs).toEqual([
+        { bandId: "b1", name: "Opener", slug: "opener", sortOrder: 1 },
+        { bandId: "b2", name: "Second", slug: "second", sortOrder: 2 },
+        { bandId: "gone", name: null, slug: null, sortOrder: 3 },
+      ])
+      expect(concert.festival).toEqual({
+        name: "Fest",
+        slug: "fest",
+        url: "https://fest.example",
+      })
+      expect(concert.cost).toBe("42.50")
+      expect(db.band.findMany).toHaveBeenCalledTimes(1)
+    })
+
+    it("writes supporting acts, festival and cost into the CSV row", async () => {
+      const text = await (await get("csv")).text()
+      const row = text.split("\n")[1]
+      expect(row).toContain('"Opener; Second; gone"')
+      expect(row).toContain('"Fest"')
+      expect(row).toContain('"42.50"')
+      expect(row).toContain('"Yes"')
+    })
+  })
+
+  it("returns 500 and reports to Sentry when a read fails", async () => {
+    const err = new Error("db down")
+    db.userConcert.findMany.mockRejectedValue(err)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const res = await get("json")
+    expect(res.status).toBe(500)
+    expect(await json(res)).toEqual({ error: "Failed to export data" })
+    expect(Sentry.captureException).toHaveBeenCalledWith(err)
   })
 
   describe("JSON feedback (US1)", () => {

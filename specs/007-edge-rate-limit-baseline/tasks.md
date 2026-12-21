@@ -49,7 +49,7 @@ description: "Task list for edge rate-limit baseline"
 
 **Independent Test**: Burst above 300/min against exempt paths never yields a platform 429 or 403; auth flows succeed.
 
-- [ ] T013 [US2] (HUMAN) Exemption check (quickstart step 3): burst 400 requests at `/api/cron/paddle-reconcile` and `/api/paddle/webhook`; expect app responses (401/400/405), never a platform 429 or 403; no events for the rule on those paths.
+- [X] T013 [US2] (HUMAN) (done 2026-12-21, results in the runbook Record; the per-rule "no events" part is unobservable on Hobby) Exemption check (quickstart step 3): burst 400 requests at `/api/cron/paddle-reconcile` and `/api/paddle/webhook`; expect app responses (401/400/405), never a platform 429 or 403; no events for the rule on those paths.
 - [ ] T014 [US2] (HUMAN) Auth check: sign in, sign out, and complete one OAuth/session callback on production with the rule active; all succeed. Record results in the runbook.
 
 ## Phase 5: User Story 1 - Abusive volume blocked at the edge (Priority: P1)
@@ -58,7 +58,7 @@ description: "Task list for edge rate-limit baseline"
 
 **Independent Test**: Quickstart step 4.
 
-- [ ] T016 [US1] (HUMAN) Verify enforcement (quickstart step 4): about 300 normal responses then HTTP 429s (not 403; if the status differs, correct FR-002 and the docs) from one IP; function logs show no invocations for the 429s; a second IP is unaffected (FR-003); a page route such as `/` from the blocked IP is still served (FR-007); allowed requests unchanged (FR-010).
+- [ ] T016 [US1] (HUMAN) (partly done 2026-12-21: 301 x 200 then 95 x 429, no 403, in the runbook Record; still open: second IP, page route from the limited IP, function logs) Verify enforcement (quickstart step 4): about 300 normal responses then HTTP 429s (not 403; if the status differs, correct FR-002 and the docs) from one IP; function logs show no invocations for the 429s; a second IP is unaffected (FR-003); a page route such as `/` from the blocked IP is still served (FR-007); allowed requests unchanged (FR-010).
 
 ## Phase 6: User Story 4 - Documented for the operator (Priority: P2)
 

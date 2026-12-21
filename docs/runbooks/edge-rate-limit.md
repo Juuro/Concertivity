@@ -90,7 +90,7 @@ Restore the pre-update definition recorded below with `vercel firewall rules upd
 |---|---|
 | Plan and eligibility | Hobby; one rate-limit rule allowed; existing `API baseline` holds it (2026-12-21) |
 | Rule ID | `rule_api_baseline_7dcx9i` |
-| Definition before the update | Path starts with `/api`; fixed window 60 s, 300 requests, key IP address; Deny (403); no exemptions in the visible part (dashboard, 2026-12-21). Capture the full `rules inspect --json` output here before updating (task T003). |
+| Definition before the update | Captured with `rules inspect --json` on 2026-12-21 (JSON below): one condition, path starts with `/api` (no trailing slash), no exemptions; `rate_limit` with fixed window, 60 s, 300 requests, key IP, over-limit action `deny` (403); enabled, valid. Rollback copy. |
 | Pre-update traffic review (legitimate blocks) | _pending_ |
 | Updated on | _pending_ |
 | Exempt-path and auth checks after the update | _pending_ |
@@ -98,3 +98,36 @@ Restore the pre-update definition recorded below with `vercel firewall rules upd
 | Preview deployments covered | _pending_ |
 | 14-day watch outcome | _pending_ |
 | Second-person runbook dry run (time) | _pending_ |
+
+### Definition before the update (rollback copy, `rules inspect --json`, 2026-12-21)
+
+```json
+{
+  "action": {
+    "mitigate": {
+      "action": "rate_limit",
+      "actionDuration": null,
+      "rateLimit": {
+        "action": "deny",
+        "algo": "fixed_window",
+        "keys": ["ip"],
+        "limit": 300,
+        "window": 60
+      },
+      "redirect": null
+    }
+  },
+  "active": true,
+  "conditionGroup": [
+    {
+      "conditions": [{ "op": "pre", "type": "path", "value": "/api" }]
+    }
+  ],
+  "id": "rule_api_baseline_7dcx9i",
+  "name": "API baseline",
+  "valid": true,
+  "validationErrors": null
+}
+```
+
+The update narrows the path match from `/api` to `/api/` (so a path such as `/apix` is no longer matched) and adds the four exemptions. To roll back, re-apply this definition with `rules update "API baseline" --data ...` (drop `id`, `valid` and `validationErrors`) and publish.

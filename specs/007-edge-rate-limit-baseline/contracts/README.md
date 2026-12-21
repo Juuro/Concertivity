@@ -6,7 +6,7 @@ There is no application API contract: allowed requests are unchanged (FR-010). R
 
 ## Open: `--data` schema (T007)
 
-The `mitigate.rateLimit` object is unconfirmed against the CLI. At T007, after `rules update --data`, run `vercel firewall rules inspect "API baseline" --json` and record in the runbook whether the limit (300), window (60 s), keys (`ip`) and over-limit action (`rate_limit`) were accepted; if not, update with the flag form from the runbook. The contract deliberately has no `active` field, so applying it with `rules update --data` cannot carry a value that switches the live rule off. After any `rules update --data`, run `rules inspect` and confirm the rule is still enabled.
+The shape of this file matches what `rules inspect --json` printed for the live rule on 2026-12-21 (`action.mitigate.action: rate_limit`, with `rateLimit` holding `action`, `algo`, `keys`, `limit`, `window`; see the runbook Record). What is still unconfirmed is whether `rules update --data` accepts it. At T007, after `rules update --data`, run `vercel firewall rules inspect "API baseline" --json` and record in the runbook whether the limit (300), window (60 s), keys (`ip`) and over-limit action (`rate_limit`) were accepted; if not, update with the flag form from the runbook. The contract deliberately has no `active` field, so applying it with `rules update --data` cannot carry a value that switches the live rule off. After any `rules update --data`, run `rules inspect` and confirm the rule is still enabled.
 
 ## CLI verification (T002)
 

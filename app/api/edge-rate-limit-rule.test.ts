@@ -95,6 +95,24 @@ describe("edge rate-limit rule (ADR 0004 baseline)", () => {
     )
   })
 
+  it("has exactly the cron and webhook exemptions, all exact path matches", () => {
+    const vercel = JSON.parse(
+      readFileSync(path.join(root, "vercel.json"), "utf8")
+    ) as { crons: { path: string }[] }
+    const negated = conditions.filter((c) => c.neg)
+    expect(negated.every((c) => c.type === "path" && c.op === "eq")).toBe(true)
+    expect(negated.map((c) => c.value).sort()).toEqual(
+      [...vercel.crons.map((c) => c.path), "/api/paddle/webhook"].sort()
+    )
+  })
+
+  it("leaves the on/off state to the CLI and uses a known over-limit action", () => {
+    expect(rule).not.toHaveProperty("active")
+    expect(["log", "rate_limit"]).toContain(
+      rule.action.mitigate.rateLimit.action
+    )
+  })
+
   it("does not exempt auth paths", () => {
     const exempt = conditions.filter((c) => c.neg).map((c) => c.value)
     expect(exempt.some((v) => v.startsWith("/api/auth"))).toBe(false)

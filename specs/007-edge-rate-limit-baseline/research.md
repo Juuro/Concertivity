@@ -24,7 +24,7 @@ Sources: Vercel docs (WAF custom rules, Firewall CLI `vercel firewall rules`, Fi
 
 - **Decision**: Create with `--rate-limit-action log`, then `rules update ... --rate-limit-action rate_limit` after 7 days (not `deny`: FR-002 and all checks expect 429; confirm the status code in T016). Observe via `vercel firewall traffic list --rule <id>` and the dashboard Firewall > Traffic view.
 - **Rationale**: One rule lifecycle, same ID, documented in `docs/`.
-- **Open**: Whether log events include enough detail to see "would-be blocked" IPs on the target plan; verify during activation (see quickstart step 3). Observation review criterion: no legitimate IP (own IPs, known partners, normal users) exceeds 150/min (50% of threshold) sustained; any IP above 300/min is investigated before enforcing. This settles the deferred "near threshold" item.
+- **Open**: Whether log events include enough detail to see "would-be blocked" IPs on the target plan; verify during activation (see quickstart step 3). Observation review criterion: log-only mode records only requests over 300/min, so no legitimate IP (own IPs, known partners, normal users, known shared-NAT, office or campus ranges) may have over-limit events, and the top-IP list is scanned for heavy shared-network IPs; any over-limit IP is investigated before enforcing. This settles the deferred "near threshold" item.
 
 ## R5. Plan eligibility (Clarification Q3, FR-008)
 

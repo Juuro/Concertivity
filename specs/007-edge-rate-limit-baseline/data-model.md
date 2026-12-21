@@ -15,7 +15,7 @@ No database, Prisma or application data changes. The only "entity" is configurat
 | rate_limit.limit | 300 |
 | rate_limit.keys | `ip` |
 | rate_limit.action | `log` (days 0 to 7), then `rate_limit` (platform 429 response; `deny` would return a different status) |
-| active | false at creation; enabled at go-live (T007) |
+| enabled | off at creation (`--no-enable`); on at go-live (T007). Not part of the contract JSON. |
 
 ### State transitions
 

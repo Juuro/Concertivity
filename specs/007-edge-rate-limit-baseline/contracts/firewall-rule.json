@@ -1,7 +1,6 @@
 {
   "name": "API per-IP flood guard",
   "description": "ADR 0004 edge baseline: 300 req/min per IP on /api/*",
-  "active": false,
   "conditionGroup": [
     {
       "conditions": [

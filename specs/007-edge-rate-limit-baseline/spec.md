@@ -107,7 +107,7 @@ The operator needs confirmation that the current hosting plan permits the rule, 
 - **FR-009**: The rule definition (match scope, threshold, window, key, action, exemptions), how to verify it, and how to disable it MUST be documented under `docs/`.
 - **FR-010**: The rule MUST be introduced without changing existing in-app rate limiting behavior or API response contracts for allowed requests.
 - **FR-011**: The documentation MUST state that this is the baseline layer from ADR 0004 and that per-user and per-endpoint limits are out of scope.
-- **FR-012**: The rule MUST start in log-only mode (over-threshold requests served and logged) and stay there for a 7-day observation window before being switched to enforcing mode. Enforcement is enabled only if, in the logs, no legitimate IP sustained more than 150 requests/min and none exceeded 300; otherwise the threshold or exemptions are adjusted and the 7-day window restarts.
+- **FR-012**: The rule MUST start in log-only mode (over-threshold requests served and logged) and stay there for a 7-day observation window before being switched to enforcing mode. Enforcement is enabled only if, in the logs, no legitimate IP (including known shared-network addresses) has over-limit log events; log-only data shows only requests over 300/min; otherwise the threshold or exemptions are adjusted and the 7-day window restarts.
 - **FR-013**: A reminder to review the logs and enforce MUST be created at activation, due 7 days after go-live. The go-live date and the due date MUST be recorded in the documentation.
 
 ### Key Entities

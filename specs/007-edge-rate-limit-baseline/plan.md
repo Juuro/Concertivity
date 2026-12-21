@@ -77,7 +77,7 @@ app/api/__tests__/edge-rate-limit-rule.test.ts   # asserts exempt paths map to r
 
 ## Phases
 
-- **Phase 0 (research.md)**: done. Resolved: rule mechanism, exemptions via negated conditions, log-to-rate_limit lifecycle, review threshold (150/min sustained), preview coverage, tooling. Open item: plan eligibility, human-verified in quickstart step 1.
+- **Phase 0 (research.md)**: done. Resolved: rule mechanism, exemptions via negated conditions, log-to-rate_limit lifecycle, review criterion (no legitimate over-limit events), preview coverage, tooling. Open item: plan eligibility, human-verified in quickstart step 1.
 - **Phase 1**: data-model.md, contracts/, quickstart.md done.
 
 ## Risks

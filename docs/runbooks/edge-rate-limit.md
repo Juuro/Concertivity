@@ -25,7 +25,6 @@ Source of truth: `specs/007-edge-rate-limit-baseline/contracts/firewall-rule.jso
 {
   "name": "API per-IP flood guard",
   "description": "ADR 0004 edge baseline: 300 req/min per IP on /api/*",
-  "active": false,
   "conditionGroup": [
     {
       "conditions": [
@@ -46,7 +45,7 @@ Source of truth: `specs/007-edge-rate-limit-baseline/contracts/firewall-rule.jso
 }
 ```
 
-Plan eligibility (FR-008): **pending**. Record the plan name, rule count and outcome of `firewall rules add` here. If the plan does not allow rate-limit rules or the quota is full: stop, record the finding here and on #452, and rely on the app-layer limits from ADR 0004. Do not add an in-app substitute.
+Plan eligibility (FR-008): **pending**. Before creating anything, run `vercel firewall rules list --expand`. Some plans allow only one rate-limit rule, and an existing rule (even a disabled one) may already occupy that slot. If so, adopt it instead of running `add`: inspect its conditions and action first (an older rule may enforce immediately and have no exemptions), then `vercel firewall rules update "<existing name>" --name "API per-IP flood guard" --data "$(cat specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json)" --yes`, and keep it disabled until go-live. Also confirm that the plan accepts `log` as the over-limit action; if it does not, the log-only phase cannot run, so record that and decide with the repo owner before enforcing. Record the plan name, rule count and outcome of `firewall rules add` here. If the plan does not allow rate-limit rules or the quota is full: stop, record the finding here and on #452, and rely on the app-layer limits from ADR 0004. Do not add an in-app substitute.
 
 ## Exempt paths
 
@@ -62,7 +61,7 @@ Auth paths (`/api/auth/*`) are **not** exempt. At normal use they stay far below
 The repo is Yarn-only, so run the CLI through Yarn: `yarn dlx vercel@latest <args>`. Below, `vercel` means that. Select the team scope and link the project first (`vercel login`, `vercel link`).
 
 - List rules: `vercel firewall rules list --expand`
-- Create (disabled draft; the contract has `"active": false` and the command also passes `--no-enable`): `vercel firewall rules add --data "$(cat specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json)" --no-enable --yes`, then `vercel firewall publish`. Changes are staged as a draft until published.
+- Create (disabled draft; the contract has no `active` field, so `--no-enable` keeps it off): `vercel firewall rules add --data "$(cat specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json)" --no-enable --yes`, then `vercel firewall publish`. Changes are staged as a draft until published.
 - Enable (this is go-live: record the date and create the reminder first, see T008/T009): `vercel firewall rules enable "API per-IP flood guard"`, then `vercel firewall publish`.
 - Traffic and log-only events: `vercel firewall traffic list --rule <rule-id> --since 7d`
 - If `--data` rejects the `rateLimit` object, create the same rule with flags: `--condition '{"type":"path","op":"pre","value":"/api/"}' --condition '{"type":"path","op":"eq","value":"/api/cron/feedback-github-sync","neg":true}' --condition '{"type":"path","op":"eq","value":"/api/cron/feedback-retention","neg":true}' --condition '{"type":"path","op":"eq","value":"/api/cron/paddle-reconcile","neg":true}' --condition '{"type":"path","op":"eq","value":"/api/paddle/webhook","neg":true}' --action rate_limit --rate-limit-window 60 --rate-limit-requests 300 --rate-limit-keys ip --rate-limit-action log --yes`.
@@ -70,7 +69,7 @@ The repo is Yarn-only, so run the CLI through Yarn: `yarn dlx vercel@latest <arg
 ## Lifecycle
 
 1. **Log-only (days 0 to 7)**: over-limit requests are served and logged.
-2. **Day-7 review**: enforce only if no legitimate IP sustained more than 150 requests/min and none exceeded 300. Otherwise adjust threshold or exemptions (update the contract file, this runbook and the rule) and restart the 7-day window.
+2. **Day-7 review**: log-only mode records only requests over the 300/min limit, so only those are visible per IP. Enforce only if no legitimate IP (your own, partners, normal users, known shared-NAT, office or campus ranges) has over-limit events; also scan the top-IP list for heavy IPs on shared networks. Otherwise adjust threshold or exemptions (update the contract file, this runbook and the rule) and restart the 7-day window.
 3. **Enforce**: `vercel firewall rules update "API per-IP flood guard" --rate-limit-action rate_limit --yes`, then `vercel firewall publish`. Update `rateLimit.action` to `rate_limit` in the contract file and this runbook.
 4. **Post-enforce watch**: expect zero legitimate-user blocks in the following 14 days.
 
@@ -80,7 +79,7 @@ Run the burst tests in `specs/007-edge-rate-limit-baseline/quickstart.md`: log-o
 
 ## Adjust
 
-Edit the contract file first, then `vercel firewall rules update "API per-IP flood guard" --data "$(cat ...)" --yes` and `vercel firewall publish`. Keep this runbook's rule table in sync.
+Edit the contract file first, then `vercel firewall rules update "API per-IP flood guard" --data "$(cat ...)" --yes` and `vercel firewall publish`. Keep this runbook's rule table in sync. The contract has no `active` field, so `update --data` should leave the on/off state alone, but run `vercel firewall rules inspect "API per-IP flood guard"` afterwards and confirm the rule is still enabled; if it is off, `vercel firewall rules enable "API per-IP flood guard"` and publish.
 
 ## Rollback
 

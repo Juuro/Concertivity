@@ -62,12 +62,12 @@ The repo is Yarn-only, so run the CLI through Yarn: `yarn dlx vercel@latest <arg
 
 - List and inspect: `vercel firewall rules list --expand`, `vercel firewall rules inspect "API baseline" --json`
 - Update in place (the contract has no `active` field, so the rule stays enabled): `vercel firewall rules update "API baseline" --data "$(cat specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json)" --yes`, then `vercel firewall publish`. Changes are staged as a draft until published; the rule keeps enforcing until the draft is published. Afterwards run `rules inspect` again and confirm the rule is still enabled and matches the contract; if it is off, `vercel firewall rules enable "API baseline"` and publish.
-- Traffic and blocks: use the dashboard (Project, Firewall, Traffic or Overview, filter by the rule). The CLI command `vercel firewall traffic list` is not available on Hobby: it fails with "Observability Plus is required for this query" (Pro and Enterprise only, checked 2026-12-21). Do not upgrade the plan for this feature.
+- Traffic and blocks: Per-rule traffic is not available on Hobby: the CLI `traffic list` fails with "Observability Plus is required" and the dashboard rule Traffic page shows "Error loading data" (2026-12-21). Use the dashboard Firewall Overview and Logs where they show data, and user reports. Do not upgrade the plan for this feature.
 - If `--data` rejects the `rateLimit` object, update with flags: `vercel firewall rules update "API baseline" --condition '{"type":"path","op":"pre","value":"/api/"}' --condition '{"type":"path","op":"eq","value":"/api/cron/feedback-github-sync","neg":true}' --condition '{"type":"path","op":"eq","value":"/api/cron/feedback-retention","neg":true}' --condition '{"type":"path","op":"eq","value":"/api/cron/paddle-reconcile","neg":true}' --condition '{"type":"path","op":"eq","value":"/api/paddle/webhook","neg":true}' --action rate_limit --rate-limit-window 60 --rate-limit-requests 300 --rate-limit-keys ip --rate-limit-action rate_limit --yes`, then publish.
 
 ## Lifecycle
 
-1. **Before the update**: review the rule's recent traffic in the dashboard (Firewall, Traffic or Overview, filtered to the rule; the CLI traffic command needs Observability Plus, which Hobby lacks) and note any legitimate IP that was blocked; record the result below.
+1. **Before the update**: look for blocked legitimate IPs where the plan allows it (best effort, see Commands) and record the result below, or "unavailable on Hobby". This is not a precondition: the update only removes blocks (exemptions added, path narrowed, 403 becomes 429), so it cannot block anyone the old rule let through.
 2. **Update in place and publish**: protection stays on throughout, so there is no gap on `/api/`.
 3. **Verify** (below), including cron, webhook and auth checks.
 4. **Watch for 14 days**: expect zero legitimate-user blocks; review the rule's traffic and any user reports (task T024).
@@ -91,7 +91,7 @@ Restore the pre-update definition recorded below with `vercel firewall rules upd
 | Plan and eligibility | Hobby; one rate-limit rule allowed; existing `API baseline` holds it (2026-12-21) |
 | Rule ID | `rule_api_baseline_7dcx9i` |
 | Definition before the update | Captured with `rules inspect --json` on 2026-12-21 (JSON below): one condition, path starts with `/api` (no trailing slash), no exemptions; `rate_limit` with fixed window, 60 s, 300 requests, key IP, over-limit action `deny` (403); enabled, valid. Rollback copy. |
-| Pre-update traffic review (legitimate blocks) | _pending_ |
+| Pre-update traffic review (legitimate blocks) | Per-rule traffic unavailable on Hobby (CLI needs Observability Plus; dashboard rule Traffic page shows "Error loading data", 2026-12-21). Not a precondition. |
 | Updated on | _pending_ |
 | Exempt-path and auth checks after the update | _pending_ |
 | `--data` accepted the `rateLimit` object | _pending_ |

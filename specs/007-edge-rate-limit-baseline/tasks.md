@@ -27,12 +27,12 @@ description: "Task list for edge rate-limit baseline"
 **Gate: the existing rule can be inspected and updated (FR-008, Clarification Q3 and Q4).** If this phase fails, STOP; the existing rule stays as it is.
 
 - [X] T012 Create `docs/runbooks/edge-rate-limit.md` skeleton with sections: Purpose, Rule definition, Exempt paths, Record, Verify, Adjust, Rollback (filled in Phase 6).
-- [ ] T003 (HUMAN) (the inspect output was captured on 2026-12-21 and is in the runbook Record; the traffic review below is still open) Run `vercel firewall rules inspect "API baseline" --json` and paste the full output into the "Definition before the update" row of the runbook Record (this is the rollback copy). Then review the rule's traffic over the last 7 days in the dashboard (Firewall, Traffic or Overview, filtered to `API baseline`; the CLI `traffic list` needs Observability Plus and fails on Hobby) for legitimate IPs that were blocked with 403 and record the result in the "Pre-update traffic review" row. Do not run `rules add`: the Hobby plan's single rate-limit slot is already used.
+- [ ] T003 (HUMAN) (the inspect output was captured on 2026-12-21 and is in the runbook Record) Run `vercel firewall rules inspect "API baseline" --json` and paste the full output into the "Definition before the update" row of the runbook Record (this is the rollback copy). Then, best effort, look for legitimate IPs blocked with 403 in the dashboard Firewall Overview or Logs and record the result in the "Pre-update traffic review" row. Per-rule traffic is not available on Hobby: the CLI `traffic list` fails with "Observability Plus is required" and the dashboard rule Traffic page shows "Error loading data" (2026-12-21). If nothing usable is available, write "unavailable on Hobby" in that row and go on: it is not a precondition, because the update only removes blocks. Do not run `rules add`: the Hobby plan's single rate-limit slot is already used.
 - [ ] T004 If the existing rule cannot be inspected or updated (plan restriction, or both the `--data` and the flag form in the runbook are rejected): write the finding to `docs/runbooks/edge-rate-limit.md` (Status), comment it on issue #452, leave the existing rule unchanged and end the feature. No in-app fallback, no upgrade proposal.
 - [X] T005 [P] Confirm exempt paths keep in-app protection (read-only): `app/api/cron/*/route.ts` check `CRON_SECRET`; `app/api/paddle/webhook/route.ts` verifies `paddle-signature`. Note result in `docs/runbooks/edge-rate-limit.md` "Exempt paths" section.
 - [X] T006 [P] Add Vitest guard `app/api/edge-rate-limit-rule.test.ts`: read `specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json`; assert the `neg` path conditions are the exact cron paths and `/api/paddle/webhook`, that every cron `path` in `vercel.json` is exempt and has a `route.ts`, that `app/api/paddle/webhook/route.ts` exists, and that threshold is 300, window 60, keys `["ip"]`.
 
-**Checkpoint**: live rule recorded, pre-update traffic reviewed.
+**Checkpoint**: live rule recorded; traffic review done or marked unavailable.
 
 ## Phase 3: User Story 3 - Update the existing rule in place (Priority: P1) 🎯 first live step
 
@@ -97,7 +97,7 @@ description: "Task list for edge rate-limit baseline"
 ## Phase 8: Convergence
 
 - [ ] T023 (HUMAN) Have a second person who did not configure the rule follow `docs/runbooks/edge-rate-limit.md` to find the rule, confirm it is active and verify the exempt paths, then follow the Rollback steps on a throwaway copy or read them through; time it and record the result in the runbook Record, fixing any unclear step, per SC-004 and US4 independent test (partial)
-- [ ] T024 (HUMAN) Fourteen days after T007, review the rule's traffic over the last 14 days in the dashboard (Firewall, Traffic; the CLI `traffic list` is unavailable on Hobby) and support reports for legitimate-user blocks, and record the outcome in the runbook Record, per SC-003 (partial)
+- [ ] T024 (HUMAN) Fourteen days after T007, check for legitimate-user blocks (user reports, and the dashboard Firewall Overview if it shows data; per-rule traffic is unavailable on Hobby), and record the outcome in the runbook Record, per SC-003 (partial)
 - [ ] T025 (HUMAN) Burst-test a preview deployment URL for `/api/bands/search?q=a` after T007 and record in `docs/runbooks/edge-rate-limit.md` whether the rule applies to preview deployments, correcting the "Environments" row if it does not, per spec edge case "preview environments" and plan: research R7 (partial)
 - [X] T026 Extend `app/api/edge-rate-limit-rule.test.ts` to parse the first json block in `docs/runbooks/edge-rate-limit.md` and assert it deep-equals `specs/007-edge-rate-limit-baseline/contracts/firewall-rule.json`, so the runbook copy cannot drift, per FR-009 (partial)
 - [X] T027 Revise spec, plan, research, data-model, quickstart, runbook, contract and tasks for Clarification Q4 (existing enforcing rule kept, exemptions added, log-only phase dropped), and require the over-limit action `rate_limit` in the guard test.
@@ -106,6 +106,6 @@ description: "Task list for edge rate-limit baseline"
 
 - ~~T009~~ 7-day enforce reminder issue: no log-only phase, nothing to remind.
 - ~~T010~~ Log-only burst check: replaced by T013 and T016.
-- ~~T011~~ Day-7 log review: replaced by the pre-update traffic review in T003.
+- ~~T011~~ Day-7 log review: replaced by the best-effort pre-update check in T003.
 - ~~T015~~ Switch to enforcing: the rule already enforces; the update is T007.
 - ~~T017~~ Re-run exemption and auth checks after enforcing: T013 and T014 already run after T007.

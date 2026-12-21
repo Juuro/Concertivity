@@ -65,7 +65,7 @@ The project already has an enabled flood-guard rule that blocks API traffic over
 1. **Given** the enabled rule, **When** the operator publishes the update, **Then** the rule stays enabled throughout and afterwards matches the documented definition (exemptions added, rate-limit response).
 2. **Given** the update is published, **When** a client sends more than 300 requests per minute to a normal API route, **Then** the excess gets the rate-limit response (429), not a block (403).
 3. **Given** the update cannot be applied, **When** the operator tries, **Then** the existing rule is left unchanged and the finding is recorded.
-4. **Given** the rule's recent traffic, **When** the operator reviews it before the update, **Then** any legitimate IP that was blocked is recorded.
+4. **Given** the update only removes blocks (adds exemptions, narrows the path match) and changes the response code, **When** it is published, **Then** no request is blocked that the old rule let through.
 
 ---
 
@@ -109,7 +109,7 @@ The operator needs confirmation that the current hosting plan permits the rule, 
 - **FR-009**: The rule definition (match scope, threshold, window, key, action, exemptions), how to verify it, and how to disable it MUST be documented under `docs/`.
 - **FR-010**: The rule MUST be introduced without changing existing in-app rate limiting behavior or API response contracts for allowed requests.
 - **FR-011**: The documentation MUST state that this is the baseline layer from ADR 0004 and that per-user and per-endpoint limits are out of scope.
-- **FR-012**: The rule MUST stay enabled and enforcing while it is updated, so `/api/` is never unprotected during the change. Before the change, the rule's recent firewall traffic MUST be reviewed and any legitimate IP that was blocked recorded in the documentation.
+- **FR-012**: The rule MUST stay enabled and enforcing while it is updated, so `/api/` is never unprotected during the change. The update MUST NOT block any request that the previous definition allowed (it only adds exemptions, narrows the path match and changes the response code). Where the plan offers per-rule traffic data, recent blocks SHOULD be reviewed before the change; where it does not (Hobby), that is recorded as unavailable and is not a precondition.
 - **FR-013**: The date of the change and the rule's definition before and after MUST be recorded in the documentation so the change can be reverted.
 
 ### Key Entities
@@ -123,7 +123,7 @@ The operator needs confirmation that the current hosting plan permits the rule, 
 
 - **SC-001**: A test client sending 400 requests in one minute to an API path is rejected for requests beyond 300 in 100% of attempts, and those requests produce zero application invocations.
 - **SC-002**: 100% of the three scheduled jobs, billing webhook deliveries and authentication flows tested with the rule active succeed.
-- **SC-003**: A normal user session (browsing, searching, editing concerts) never triggers the limit; the rule's recent traffic shows no blocked legitimate IP before the change, and zero legitimate-user blocks are reported in the first 14 days after it.
+- **SC-003**: A normal user session (browsing, searching, editing concerts) never triggers the limit; zero legitimate-user blocks are reported in the first 14 days after the change, and the update blocks nothing that the previous definition allowed.
 - **SC-004**: An operator unfamiliar with the setup can verify the rule is active and disable it in under 10 minutes using only the documentation.
 - **SC-005**: Plan eligibility is recorded as confirmed or denied before any claim that the rule is active.
 - **SC-006**: During the update the rule is never disabled or deleted: `/api/` stays limited at 300/min per IP before, during and after the change, with the exemptions in place afterwards.

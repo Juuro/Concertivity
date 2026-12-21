@@ -23,7 +23,7 @@ Sources: Vercel docs (WAF custom rules, Firewall CLI `vercel firewall rules`, Fi
 ## R4. Rollout (Clarification Q4, supersedes the log-only plan)
 
 - **Decision**: The existing enabled rule `API baseline` (`rule_api_baseline_7dcx9i`) is updated in place with `rules update "API baseline" --data ...` and published. Its over-limit action becomes `rate_limit` (platform 429) instead of Deny (403). No log-only phase.
-- **Rationale**: The rule already enforces on the Hobby plan, which has a single rate-limit slot. A log-only phase would remove protection that exists today and may not be allowed on the plan. A recent-traffic review in the dashboard before the change covers the false-positive risk (the CLI `traffic list` needs Observability Plus, unavailable on Hobby).
+- **Rationale**: The rule already enforces on the Hobby plan, which has a single rate-limit slot. A log-only phase would remove protection that exists today and may not be allowed on the plan. The update only removes blocks (exemptions added, path match narrowed, 403 becomes 429), so it cannot create new false positives and a pre-update traffic review is not a precondition. Per-rule traffic is not available on Hobby: the CLI `traffic list` fails with "Observability Plus is required" and the dashboard rule Traffic page shows "Error loading data" (2026-12-21).
 - **Alternatives**: log-only trial (rejected: loses protection, unverified on Hobby); delete and recreate (rejected: gap in protection); add a second rule (impossible on Hobby, one slot).
 
 ## R5. Plan eligibility (Clarification Q3, FR-008)

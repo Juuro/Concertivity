@@ -91,6 +91,11 @@ describe("IPv6 counting", () => {
     expect(key("999.0.113.7:80")).toBe("999.0.113.7:80")
   })
 
+  test("a bracketed IPv6 address with a port counts as the address alone", () => {
+    expect(key("[2001:db8:1:2::1]:8080")).toBe(key("2001:db8:1:2::1"))
+    expect(key("[2001:db8:1:2::1]:80")).toBe(key("[2001:db8:1:2::1]:443"))
+  })
+
   test("IPv4 and unparseable values are left alone", () => {
     expect(key("203.0.113.7")).toBe("203.0.113.7")
     expect(key("not:an:address")).toBe("not:an:address")

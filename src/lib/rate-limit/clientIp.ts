@@ -37,7 +37,10 @@ export function getClientAddress(headers: Headers): string | null {
  * recognisable IPv6 address is returned as it came.
  */
 export function counterAddress(raw: string): string {
-  const value = raw.replace(/^\[|\]$/g, "").split("%")[0]
+  const value = raw
+    .replace(/^\[([^\]]*)\](?::\d{1,5})?$/, "$1")
+    .replace(/^\[|\]$/g, "")
+    .split("%")[0]
   if (!value.includes(":")) return raw
 
   // "1.2.3.4:5678": an IPv4 address with a port counts as the address alone.

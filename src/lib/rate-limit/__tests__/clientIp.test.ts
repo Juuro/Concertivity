@@ -4,6 +4,15 @@ import { getClientAddress, hashAddress, hasHashSecret } from "../clientIp"
 const SECRET = "a".repeat(32)
 
 describe("getClientAddress", () => {
+  test("prefers x-vercel-forwarded-for over x-forwarded-for", () => {
+    const h = new Headers({
+      "x-vercel-forwarded-for": "203.0.113.7",
+      "x-forwarded-for": "198.51.100.99",
+      "x-real-ip": "198.51.100.98",
+    })
+    expect(getClientAddress(h)).toBe("203.0.113.7")
+  })
+
   test("takes the first, trimmed x-forwarded-for entry", () => {
     const h = new Headers({ "x-forwarded-for": " 203.0.113.7 , 10.0.0.1" })
     expect(getClientAddress(h)).toBe("203.0.113.7")

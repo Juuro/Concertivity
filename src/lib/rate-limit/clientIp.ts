@@ -3,11 +3,18 @@ import { createHmac } from "node:crypto"
 const MIN_SECRET_LENGTH = 32
 
 /**
- * Best-effort client address: first entry of x-forwarded-for, then x-real-ip.
- * Returns null when neither header carries a value. Never returns a shared
+ * Client address from headers the platform sets. On Vercel, x-vercel-forwarded-for,
+ * x-forwarded-for and x-real-ip are overwritten with the client's public IP, so a
+ * caller cannot choose their own. x-vercel-forwarded-for comes first because,
+ * unlike x-forwarded-for, it is not replaced by a proxy placed in front of
+ * Vercel. Outside Vercel (local development) these headers are caller-controlled.
+ *
+ * Returns null when no header carries a value. Never returns a shared
  * placeholder such as "anonymous", so unknown callers cannot share a bucket.
  */
 export function getClientAddress(headers: Headers): string | null {
+  const vercel = headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim()
+  if (vercel) return vercel
   const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim()
   if (forwarded) return forwarded
   const real = headers.get("x-real-ip")?.trim()

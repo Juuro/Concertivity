@@ -33,7 +33,7 @@ All Technical Context items are resolved; no open clarifications. Library facts 
 
 ## R6. Client address
 
-- **Decision**: first entry of `x-forwarded-for`, then `x-real-ip`; empty or missing is "no address". On Vercel both headers are set by the platform.
+- **Decision**: first entry of `x-vercel-forwarded-for`, then `x-forwarded-for`, then `x-real-ip`; empty or missing is "no address". On Vercel all three are set by the platform and overwrite anything the client sends (Vercel request-headers docs). `x-vercel-forwarded-for` comes first because a proxy placed in front of Vercel replaces `x-forwarded-for` but not that header.
 - **Rationale**: matches current behavior minus the `"anonymous"` default. Spoofing of these headers is a platform concern already covered by the edge layer (#452).
 
 ## R7. Feature flag and unconfigured store

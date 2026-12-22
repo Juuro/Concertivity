@@ -40,7 +40,7 @@ export function enforceRateLimit(
 ## Behavior
 
 0. If `ENABLE_SHARED_RATE_LIMIT` is off, run every check on the in-memory limiter (no store call, no log, never a 503).
-1. Resolve the client address (`x-forwarded-for` first entry, then `x-real-ip`).
+1. Resolve the client address (first entry of `x-vercel-forwarded-for`, then `x-forwarded-for`, then `x-real-ip`).
 2. Anonymous and no address → 400 `client_address_unavailable`.
 3. Choose checks: signed-in with a user limit → user (plus address when `signedIn: "both"` and an address exists); otherwise address.
 4. Run each check against the shared store (timeout 1500 ms).

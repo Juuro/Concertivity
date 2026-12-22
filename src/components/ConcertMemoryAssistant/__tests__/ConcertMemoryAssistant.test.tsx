@@ -257,6 +257,29 @@ describe("ConcertMemoryAssistant", () => {
     ).toBeInTheDocument()
   })
 
+  test("shows the server's message when search is unavailable (503)", async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValueOnce(
+      makeRes(
+        {
+          error: "Search is unavailable right now. Please use the form below.",
+        },
+        503
+      )
+    )
+    renderPanel()
+
+    await user.type(
+      screen.getByLabelText(/what do you remember/i),
+      "Rolling Stones London 99"
+    )
+    await user.click(screen.getByRole("button", { name: /find concert/i }))
+
+    expect(
+      await screen.findByText(/search is unavailable right now/i)
+    ).toBeInTheDocument()
+  })
+
   test("keeps the fixed message for a 429 without the unified body", async () => {
     const user = userEvent.setup()
     fetchMock.mockResolvedValueOnce(makeRes({}, 429))

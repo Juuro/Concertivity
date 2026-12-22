@@ -38,6 +38,36 @@ describe("getClientAddress", () => {
   })
 })
 
+describe("IPv6 counting", () => {
+  const key = (ip: string) =>
+    getClientAddress(new Headers({ "x-forwarded-for": ip }))
+
+  test("addresses in one /64 share a counter", () => {
+    expect(key("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe(key("2001:DB8:1:2::1"))
+    expect(key("2001:db8:1:2::1")).toBe("2001:0db8:0001:0002::/64")
+  })
+
+  test("another /64 gets its own counter", () => {
+    expect(key("2001:db8:1:3::1")).not.toBe(key("2001:db8:1:2::1"))
+  })
+
+  test("IPv4-mapped IPv6 counts as the IPv4 address", () => {
+    expect(key("::ffff:203.0.113.7")).toBe("203.0.113.7")
+  })
+
+  test("IPv4 and unparseable values are left alone", () => {
+    expect(key("203.0.113.7")).toBe("203.0.113.7")
+    expect(key("not:an:address")).toBe("not:an:address")
+    expect(key("1:2:3:4:5:6:7:8:9")).toBe("1:2:3:4:5:6:7:8:9")
+  })
+
+  test("handles brackets, zone ids and the loopback address", () => {
+    expect(key("[2001:db8::1]")).toBe("2001:0db8:0000:0000::/64")
+    expect(key("fe80::1%eth0")).toBe("fe80:0000:0000:0000::/64")
+    expect(key("::1")).toBe("0000:0000:0000:0000::/64")
+  })
+})
+
 describe("hashAddress", () => {
   const original = process.env.RATE_LIMIT_HASH_SECRET
   beforeEach(() => {

@@ -64,7 +64,9 @@ export default function FeedbackModal() {
           message:
             waitSeconds !== null
               ? `You've sent a lot of feedback. Please try again in ${formatWait(waitSeconds)}.`
-              : data.error || "Could not send feedback.",
+              : data.error === "client_address_unavailable"
+                ? "We couldn't send your feedback right now. Please try again later."
+                : data.error || "Could not send feedback.",
           type: "error",
         })
         return

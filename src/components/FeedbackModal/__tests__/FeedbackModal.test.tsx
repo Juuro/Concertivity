@@ -57,6 +57,20 @@ describe("FeedbackModal rate limiting", () => {
     expect(screen.queryByText(/rate_limited/)).not.toBeInTheDocument()
   })
 
+  test("shows a plain message when the server cannot tell the caller's address", async () => {
+    fetchMock.mockResolvedValueOnce(
+      makeRes({ error: "client_address_unavailable" }, 400)
+    )
+    await submitFeedback()
+
+    expect(
+      await screen.findByText(/couldn't send your feedback right now/i)
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/client_address_unavailable/)
+    ).not.toBeInTheDocument()
+  })
+
   test("still shows other server errors as they are", async () => {
     fetchMock.mockResolvedValueOnce(
       makeRes({ error: "Could not save feedback. Please try again." }, 500)

@@ -58,3 +58,10 @@ All Technical Context items are resolved; no open clarifications. Library facts 
 - **Decision**: `retryAfterSeconds` and `Retry-After` equal the window length of the limit that refused the request (60 or 900 seconds).
 - **Rationale**: the library's `reset` is the end of the current window bucket; the sliding-window estimate still counts part of the previous bucket, so waiting only until `reset` can be refused again. A full window always clears it, and matches the `Retry-After: 60` and `900` the routes send today.
 - **Alternative**: compute the exact moment the estimate drops under the limit (needs extra Redis reads; not worth it).
+
+## R11: Review follow-ups kept as designed (2026-12-22)
+
+- **Wait time is the full window (R10 stands).** A review suggested returning the store's remaining time instead. A sliding window can still refuse a request right after the store's `reset`, so a shorter wait makes honest clients retry into another 429. The cost is a longer wait than strictly needed.
+- **A request denied on the address check has already counted against the user.** With `signedIn: "both"` the user counter runs first. Checking all counters before spending any would need a second store round trip per request on the two AI routes. Accepted: the user limit is the looser guard there, and a shared address that is already full is itself the abuse signal.
+- **Address-less anonymous callers still get 400** (clarification Q2). `yarn dev` and Vercel both supply a forwarding header; the feedback form now shows a plain message instead of the raw code.
+- **IPv6 is counted per /64.** One subscriber normally holds a whole /64, so full-address keys would give a caller unlimited buckets.

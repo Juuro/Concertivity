@@ -98,16 +98,22 @@ export default function ConcertMemoryAssistant() {
       })
 
       if (!res.ok) {
-        const waitSeconds =
-          res.status === 429
-            ? parseRateLimited(res.status, await res.json().catch(() => null))
+        const body =
+          res.status === 429 || res.status === 503
+            ? ((await res.json().catch(() => null)) as {
+                error?: unknown
+              } | null)
             : null
+        const waitSeconds =
+          res.status === 429 ? parseRateLimited(res.status, body) : null
         const message =
           res.status === 429
             ? waitSeconds !== null
               ? `Too many searches. Try again in ${formatWait(waitSeconds)}.`
               : "Too many searches — please wait a moment and try again."
-            : "Something went wrong searching. Try again, or use the form below."
+            : res.status === 503 && typeof body?.error === "string"
+              ? body.error
+              : "Something went wrong searching. Try again, or use the form below."
         setState({ type: "error", message })
         return
       }

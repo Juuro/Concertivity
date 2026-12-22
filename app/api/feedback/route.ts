@@ -3,61 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { feedbackBodySchema } from "@/lib/feedback/schema"
 import { prisma } from "@/lib/prisma"
-
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>()
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000
-const RATE_LIMIT_MAX_SUBMISSIONS = 12
-const RATE_LIMIT_CLEANUP_INTERVAL_MS = 5 * 60 * 1000
-const RATE_LIMIT_MAX_ENTRIES = 5000
-
-let lastCleanupAt = Date.now()
-
-function cleanupExpiredEntries(): void {
-  const now = Date.now()
-  for (const [ip, entry] of rateLimitMap) {
-    if (entry.resetAt < now) {
-      rateLimitMap.delete(ip)
-    }
-  }
-  lastCleanupAt = now
-}
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now()
-
-  if (now - lastCleanupAt > RATE_LIMIT_CLEANUP_INTERVAL_MS) {
-    cleanupExpiredEntries()
-  }
-
-  if (rateLimitMap.size >= RATE_LIMIT_MAX_ENTRIES && !rateLimitMap.has(ip)) {
-    cleanupExpiredEntries()
-    if (rateLimitMap.size >= RATE_LIMIT_MAX_ENTRIES) {
-      // Fail closed: reject new IPs when map is at capacity to prevent bypass
-      // via map exhaustion (filling map with unique IPs disables rate limiting).
-      return false
-    }
-  }
-
-  const entry = rateLimitMap.get(ip)
-
-  if (!entry || now > entry.resetAt) {
-    rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS })
-    return true
-  }
-
-  if (entry.count >= RATE_LIMIT_MAX_SUBMISSIONS) {
-    return false
-  }
-
-  entry.count++
-  return true
-}
-
-function clientIp(request: NextRequest): string {
-  return (
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anonymous"
-  )
-}
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 function truncateUa(ua: string | null): string | undefined {
   if (!ua) return undefined
@@ -71,16 +17,8 @@ function truncateUa(ua: string | null): string | undefined {
  * Auth optional; rate-limited per IP. No third-party scripts.
  */
 export async function POST(request: NextRequest) {
-  const ip = clientIp(request)
-  if (!checkRateLimit(ip)) {
-    return NextResponse.json(
-      { error: "Too many submissions. Please try again later." },
-      {
-        status: 429,
-        headers: { "Retry-After": "900" },
-      }
-    )
-  }
+  const limited = await enforceRateLimit(request, { group: "feedback" })
+  if (limited) return limited
 
   let json: unknown
   try {

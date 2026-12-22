@@ -4,7 +4,7 @@ import { z } from "zod"
 import { headers } from "next/headers"
 import { auth } from "@/lib/auth"
 import { isFeatureEnabled, FEATURE_FLAGS } from "@/utils/featureFlags"
-import { createRateLimiter, clientIpFrom } from "@/lib/rateLimit"
+import { enforceRateLimit } from "@/lib/rate-limit"
 import { searchConcertCandidates } from "@/lib/concerts/aiSearch"
 import { MAX_PROSE_LENGTH } from "@/lib/concerts/aiParse"
 
@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic"
 
 // Per-user (primary) + per-IP (backstop) limits. Each call spends Groq tokens
 // and Setlist.fm quota, so these are cost controls, not just abuse controls.
-const userLimiter = createRateLimiter({ windowMs: 60_000, max: 10 })
-const ipLimiter = createRateLimiter({ windowMs: 60_000, max: 20 })
+// Fails closed (503) when the shared store is down: an unchecked flood here
+// would spend money.
 
 const bodySchema = z
   .object({
@@ -34,15 +34,16 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  if (
-    !userLimiter.check(session.user.id) ||
-    !ipLimiter.check(clientIpFrom(request.headers))
-  ) {
-    return NextResponse.json(
-      { error: "Too many searches. Please slow down a moment." },
-      { status: 429, headers: { "Retry-After": "60" } }
-    )
-  }
+  const limited = await enforceRateLimit(request, {
+    group: "external-cost",
+    scope: "ai-search",
+    userId: session.user.id,
+    user: { max: 10, window: "60 s" },
+    ip: { max: 20, window: "60 s" },
+    signedIn: "both",
+    failClosed: true,
+  })
+  if (limited) return limited
 
   let json: unknown
   try {

@@ -3,14 +3,11 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { startCheckout } from "@/lib/paddle/checkout"
-import { createRateLimiter } from "@/lib/rateLimit"
+import { enforceRateLimit } from "@/lib/rate-limit"
 import { paddleCheckoutBodySchema } from "@/lib/validations/paddle"
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/utils/featureFlags"
 
 export const runtime = "nodejs"
-
-// Each request can make several provider calls (eligibility lookup, transaction).
-const checkoutLimiter = createRateLimiter({ windowMs: 60_000, max: 10 })
 
 export async function POST(request: NextRequest) {
   if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_PAYWALL, false)) {
@@ -24,9 +21,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  if (!checkoutLimiter.check(session.user.id)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 })
-  }
+  // Each request can make several provider calls (eligibility lookup, transaction).
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    scope: "paddle-checkout",
+    userId: session.user.id,
+    user: { max: 10, window: "60 s" },
+    ip: null,
+  })
+  if (limited) return limited
 
   let body: unknown
   try {

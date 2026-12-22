@@ -55,4 +55,8 @@ export const FEATURE_FLAGS = {
   // AI-assisted "help me remember" concert backfill (Groq parse + Setlist.fm search).
   // Gates both the API routes and the inline panel. Off by default (opt-in rollout).
   ENABLE_CONCERT_AI_SEARCH: "ENABLE_CONCERT_AI_SEARCH",
+  // Shared (Upstash Redis) rate-limit store for enforceRateLimit(). Off by default: every route
+  // then uses the per-instance in-memory limiter. Turn on in production only after the privacy
+  // policy / sub-processor list names Upstash (PR #456).
+  ENABLE_SHARED_RATE_LIMIT: "ENABLE_SHARED_RATE_LIMIT",
 } as const

@@ -14,7 +14,8 @@ Rate limiting runs in two layers. The edge layer is a Vercel Firewall rule that 
 ## Consequences
 
 - Easier: limits are global and survive cold starts, per-user keys protect mobile users behind shared IPs, and one helper replaces the copied limiter code in `feedback` and `venues/search`.
-- Harder: Upstash becomes a runtime dependency and a new sub-processor. It stores hashed IP and user id keys with a TTL equal to the window, so the privacy policy and sub-processor list must be updated before production use.
+- Harder: Upstash becomes a runtime dependency and a new sub-processor. It stores hashed IP and user id keys with a TTL of twice the window plus one second (a sliding window needs the previous window too), so the privacy policy and sub-processor list must be updated before production use.
 - Accepted: during a store outage non-AI routes fall back to per-instance limits, so global accuracy is lost until the store recovers.
+- Implementation notes (spec `specs/008-shared-rate-limit-helper/`): the shared store is behind `ENABLE_SHARED_RATE_LIMIT`, off by default; with it off every route uses the in-memory limiter and no route fails closed. An anonymous request with no determinable client address gets `400 {"error":"client_address_unavailable"}`. The fail-closed AI routes answer `503` with `Retry-After: 30` and a route-specific message. A refusal's wait is the full window length, not the store's remaining time, because a sliding window can still refuse right after the store's `reset`. IPv6 addresses are counted per /64.
 - Edge layer setup, exempt paths and rollout are documented in `docs/runbooks/edge-rate-limit.md`.
 - Alternatives rejected: a Postgres counter table (no new vendor, but attack traffic would hit the primary database), Vercel Runtime Cache (per-region, not a global counter), Firewall rules only (IP-only keys, no per-user or per-endpoint policy).

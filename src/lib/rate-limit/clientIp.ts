@@ -40,6 +40,12 @@ export function counterAddress(raw: string): string {
   const value = raw.replace(/^\[|\]$/g, "").split("%")[0]
   if (!value.includes(":")) return raw
 
+  // "1.2.3.4:5678": an IPv4 address with a port counts as the address alone.
+  const withPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/.exec(value)
+  if (withPort && withPort[1].split(".").every((o) => Number(o) <= 255)) {
+    return withPort[1]
+  }
+
   const mapped = /^(?:0{0,4}:){0,5}:?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(
     value
   )

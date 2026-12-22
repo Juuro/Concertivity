@@ -85,6 +85,12 @@ describe("IPv6 counting", () => {
     expect(key("::ffff:cb00:7107")).toBe("203.0.113.7")
   })
 
+  test("an IPv4 address with a port counts as the address alone", () => {
+    expect(key("203.0.113.7:51234")).toBe("203.0.113.7")
+    expect(key("203.0.113.7:80")).toBe(key("203.0.113.7:443"))
+    expect(key("999.0.113.7:80")).toBe("999.0.113.7:80")
+  })
+
   test("IPv4 and unparseable values are left alone", () => {
     expect(key("203.0.113.7")).toBe("203.0.113.7")
     expect(key("not:an:address")).toBe("not:an:address")

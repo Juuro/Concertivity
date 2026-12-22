@@ -1,6 +1,6 @@
 /**
  * Client-side helpers for the unified rate-limit response
- * `429 { error: "rate_limited", retryAfterSeconds: n }` (API_CONTRACT.md §1).
+ * `429 { error: "rate_limited", retryAfterSeconds: n }` (specs/008-shared-rate-limit-helper/contracts/rate-limit-responses.md).
  * Pure functions: safe to import from client components.
  */
 

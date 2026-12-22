@@ -114,7 +114,7 @@ If the shared counter cannot be reached or is too slow, the service keeps workin
 - Two different callers must never share a counter: the counter name combines the group with the user id or a hashed address, so one group's counts do not affect another.
 - On routes that use the default rule, a signed-in caller is never refused because of address-level traffic from others. On the migrated routes that keep both limits, a signed-in caller can be refused when their address exceeds its own limit.
 - A signed-in user switching networks keeps one count (by account); the same user signed out is counted by address.
-- Raw addresses must not be stored readable in the counter store (the user id is an opaque internal id and is stored as is); entries expire when their window ends.
+- Raw addresses must not be stored readable in the counter store (the user id is an opaque internal id and is stored as is); entries expire no later than twice their window plus one second after the last request.
 - A burst at a window boundary must not allow double the limit (a sliding window, not a fixed one).
 - The AI-feature flag off: gated routes still return their existing "unavailable" response before any counting, so disabled features consume no counter.
 - Retry-after values are whole seconds and at least 1.
@@ -129,7 +129,7 @@ If the shared counter cannot be reached or is too slow, the service keeps workin
 - **FR-003**: Counts MUST be shared across all server instances and survive instance restarts.
 - **FR-004**: The helper MUST count by user account when a session exists and by client address otherwise; by default a signed-in caller is subject only to the per-user limit and an anonymous caller only to the per-address limit. A route MAY opt in to applying both limits to signed-in callers; the migrated routes that apply both today (AI search, from-setlist, and any other migrated route that does) keep that behavior.
 - **FR-005**: An anonymous request with no determinable client address MUST be refused, and MUST NOT be counted in a shared "anonymous" bucket. A signed-in request with no determinable address MUST be counted by account and served normally.
-- **FR-006**: Counter keys MUST combine the group with a hashed address or the user id; raw addresses MUST NOT be stored. Counters MUST expire when their window ends.
+- **FR-006**: Counter keys MUST combine the group with a hashed address or the user id; raw addresses MUST NOT be stored. Counters MUST expire no later than twice their window plus one second after the last request (a sliding window needs the previous window as well).
 - **FR-007**: A limited request MUST receive status 429, a `Retry-After` header with whole seconds, and the body `{ "error": "rate_limited", "retryAfterSeconds": n }`. The wait is the full window length of the limit that refused the request, so a retry after that wait is always inside a fresh allowance.
 - **FR-008**: When the shared store errors or exceeds its time budget, the helper MUST fall back to a per-instance limit for that request and log the failure without exposing user data.
 - **FR-009**: The AI search and from-setlist routes MUST refuse the request when the shared store errors or times out (fail closed), with status 503, a `Retry-After` header and the route's "unavailable" message (AI search keeps its existing body), never a 429 `rate_limited`.

@@ -34,7 +34,7 @@ Add one `enforceRateLimit()` helper, gated by the off-by-default `ENABLE_SHARED_
 
 | Principle | Result |
 |---|---|
-| I Security/privacy | Pass. Counter keys hold HMAC-hashed IP or user id only, TTL = window. No PII in logs/Sentry. Anonymous no-IP requests refused (closes the `"anonymous"` bucket bypass). Session verification stays in each route. The privacy-policy and sub-processor update is PR #456; the off-by-default flag keeps the store dark in production until that PR is live. |
+| I Security/privacy | Pass. Counter keys hold HMAC-hashed IP or user id only, TTL = twice the window plus one second (a sliding window needs the previous window too). No PII in logs/Sentry. Anonymous no-IP requests refused (closes the `"anonymous"` bucket bypass). Session verification stays in each route. The privacy-policy and sub-processor update is PR #456; the off-by-default flag keeps the store dark in production until that PR is live. |
 | II Data integrity | Pass. No schema change, no migration. |
 | III Type-safe, server-first | Pass. Typed group config, strict types, `@/*` imports. Response body is a typed contract. |
 | IV UI | Pass. Only two toast/error message mappings change; no new styling. |

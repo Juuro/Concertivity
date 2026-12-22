@@ -10,7 +10,7 @@ All Technical Context items are resolved; no open clarifications. Library facts 
 
 ## R2. Key layout and privacy
 
-- **Decision**: one `Ratelimit` instance per `(group, scope, kind, max, window)`, cached at module level, with prefix `rl:<group>[:<scope>]:<kind>` and identifier `u:<userId>` or `ip:<hmac>`. IP identifiers are `HMAC-SHA256(ip, RATE_LIMIT_HASH_SECRET)` truncated to 32 hex chars. The library sets the TTL to the window.
+- **Decision**: one `Ratelimit` instance per `(group, scope, kind, max, window)`, cached at module level, with prefix `rl:<group>[:<scope>]:<kind>` and identifier `u:<userId>` or `ip:<hmac>`. IP identifiers are `HMAC-SHA256(ip, RATE_LIMIT_HASH_SECRET)` truncated to 32 hex chars. A sliding window reads the current and the previous window, so the library keeps each key for twice the window plus one second after the last request (about 31 minutes for the 15-minute group). The privacy policy states this.
 - **Rationale**: a plain hash of an IPv4 address is trivially reversible by enumeration, so the issue's `hash(ip)` is implemented as a keyed hash. A dedicated secret avoids reusing the auth secret. Scope in the prefix stops two routes with different limits from sharing a counter.
 - **Alternatives**: unsalted SHA-256 (reversible); reusing `BETTER_AUTH_SECRET` (secret reuse across purposes).
 

@@ -53,3 +53,13 @@ describe("noAddressResponse", () => {
     expect(await res.json()).toEqual({ error: "client_address_unavailable" })
   })
 })
+
+describe("unavailableResponse without a scope", () => {
+  test("uses the generic message", async () => {
+    const res = unavailableResponse()
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({
+      error: "This feature is unavailable right now. Please try again shortly.",
+    })
+  })
+})

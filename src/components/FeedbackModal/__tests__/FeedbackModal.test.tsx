@@ -82,3 +82,89 @@ describe("FeedbackModal rate limiting", () => {
     ).toBeInTheDocument()
   })
 })
+
+describe("FeedbackModal submitting", () => {
+  test("thanks the user and closes the dialog after a successful send", async () => {
+    fetchMock.mockResolvedValueOnce(makeRes({ ok: true }, 201))
+    await submitFeedback()
+
+    expect(
+      await screen.findByText(/thank you — your feedback was sent/i)
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/feedback",
+      expect.objectContaining({ method: "POST" })
+    )
+  })
+
+  test("shows a network error when the request fails", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("offline"))
+    await submitFeedback()
+
+    expect(
+      await screen.findByText(/network error\. please try again/i)
+    ).toBeInTheDocument()
+  })
+
+  test("falls back to a generic message when the error body is empty", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      json: async () => {
+        throw new Error("no body")
+      },
+    } as unknown as Response)
+    await submitFeedback()
+
+    expect(
+      await screen.findByText(/could not send feedback\./i)
+    ).toBeInTheDocument()
+  })
+})
+
+describe("FeedbackModal form", () => {
+  function renderModal() {
+    render(
+      <ToastProvider>
+        <FeedbackModal />
+      </ToastProvider>
+    )
+  }
+
+  test("cancel closes the dialog and clears what was typed", async () => {
+    const user = userEvent.setup()
+    renderModal()
+    await user.click(screen.getByRole("button", { name: "Feedback" }))
+    await user.type(screen.getByLabelText("Message"), "A draft that is long")
+    await user.click(screen.getByRole("button", { name: /cancel/i }))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Feedback" }))
+    expect(screen.getByLabelText("Message")).toHaveValue("")
+  })
+
+  test("sends the chosen category", async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValueOnce(makeRes({ ok: true }, 201))
+    renderModal()
+    await user.click(screen.getByRole("button", { name: "Feedback" }))
+    await user.selectOptions(screen.getByLabelText("Type"), "BUG")
+    await user.type(screen.getByLabelText("Message"), "Something is broken")
+    await user.click(screen.getByRole("button", { name: /send/i }))
+
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body as string)
+    expect(sent.category).toBe("BUG")
+    expect(sent.pagePath).toBe("/concerts")
+  })
+
+  test("explains a message that is too short", async () => {
+    const user = userEvent.setup()
+    renderModal()
+    await user.click(screen.getByRole("button", { name: "Feedback" }))
+    await user.type(screen.getByLabelText("Message"), "short")
+    expect(
+      screen.getByText(/at least 10 non-whitespace characters/i)
+    ).toBeInTheDocument()
+  })
+})

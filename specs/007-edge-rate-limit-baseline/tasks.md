@@ -49,7 +49,7 @@ description: "Task list for edge rate-limit baseline"
 
 **Independent Test**: Burst above 300/min against exempt paths never yields a platform 429 or 403; auth flows succeed.
 
-- [ ] T013 [US2] (HUMAN) (partly done 2026-12-21, results in the runbook Record: `paddle-reconcile` 394 x 401 and the webhook 359 x 405 on GET, no platform 429 or 403. Still open: a POST burst at the webhook, the other two cron paths, and a real Vercel Cron run; the per-rule "no events" part is unobservable on Hobby; the 41 and 6 requests with no HTTP code are unexplained) Exemption check (quickstart step 3): burst 400 requests at `/api/cron/paddle-reconcile` and `/api/paddle/webhook`; expect app responses (401/400/405), never a platform 429 or 403; no events for the rule on those paths.
+- [ ] T013 [US2] (HUMAN) (done 2026-12-22 except a real Vercel Cron run: POST webhook 398 x 503 from the app, github-sync 381 x 401, retention 350 x 401, no platform 429 or 403, request log `wafAction` allow; results in the runbook Record; the per-rule "no events" part is unobservable on Hobby; the requests with no HTTP code are unexplained; a real Cron run falls outside Hobby log retention, check it at T024) Exemption check (quickstart step 3): burst 400 requests at `/api/cron/paddle-reconcile` and `/api/paddle/webhook`; expect app responses (401/400/405), never a platform 429 or 403; no events for the rule on those paths.
 - [ ] T014 [US2] (HUMAN) Auth check: sign in, sign out, and complete one OAuth/session callback on production with the rule active; all succeed. Record results in the runbook.
 
 ## Phase 5: User Story 1 - Abusive volume blocked at the edge (Priority: P1)
@@ -58,7 +58,7 @@ description: "Task list for edge rate-limit baseline"
 
 **Independent Test**: Quickstart step 4.
 
-- [ ] T016 [US1] (HUMAN) (partly done 2026-12-21: 301 x 200 then 95 x 429, no 403, in the runbook Record; page route from the limited IP served 200 on a preview; still open: second IP, function logs (CLI log query inconclusive)) Verify enforcement (quickstart step 4): about 300 normal responses then HTTP 429s (not 403; if the status differs, correct FR-002 and the docs) from one IP; function logs show no invocations for the 429s; a second IP is unaffected (FR-003); a page route such as `/` from the blocked IP is still served (FR-007); allowed requests unchanged (FR-010).
+- [ ] T016 [US1] (HUMAN) (partly done: 301 x 200 then 95 x 429 on 2026-12-21 and 370 x 200 then 123 x 429 on 2026-12-22, no 403, request log shows `wafAction` rate_limit for the 429s; page route from the limited IP served 200 on a preview; still open: a second IP, and a per-invocation function-log count, which Hobby retention does not allow) Verify enforcement (quickstart step 4): about 300 normal responses then HTTP 429s (not 403; if the status differs, correct FR-002 and the docs) from one IP; function logs show no invocations for the 429s; a second IP is unaffected (FR-003); a page route such as `/` from the blocked IP is still served (FR-007); allowed requests unchanged (FR-010).
 
 ## Phase 6: User Story 4 - Documented for the operator (Priority: P2)
 

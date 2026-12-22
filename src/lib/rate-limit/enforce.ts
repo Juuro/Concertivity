@@ -110,7 +110,7 @@ async function runOnStore(
   checks: Check[]
 ): Promise<Verdict> {
   const results = await Promise.all(
-    checks.map((check) => {
+    checks.map(async (check) => {
       let identifier: string
       try {
         identifier =

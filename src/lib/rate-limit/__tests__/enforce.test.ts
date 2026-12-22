@@ -359,6 +359,27 @@ describe("store outage (US5)", () => {
     expect(checkStoreMock).not.toHaveBeenCalled()
   })
 
+  test("a missing hash secret on a signed-in request leaves no unhandled rejection", async () => {
+    delete process.env.RATE_LIMIT_HASH_SECRET
+    checkStoreMock.mockRejectedValue(new StoreUnavailableError("not-enabled"))
+    const unhandled = vi.fn()
+    process.on("unhandledRejection", unhandled)
+    try {
+      const res = await enforceRateLimit(req(), {
+        group: "external-cost",
+        scope: "ai-search",
+        failClosed: true,
+        userId: "u1",
+        signedIn: "both",
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(res?.status).toBe(503)
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off("unhandledRejection", unhandled)
+    }
+  })
+
   test("a failure on one route does not hide a failure on another", async () => {
     checkStoreMock.mockRejectedValue(new StoreUnavailableError("error"))
     await enforceRateLimit(req(), { group: "feedback" })

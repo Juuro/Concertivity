@@ -234,7 +234,9 @@ describe("ConcertMemoryAssistant", () => {
   test("shows rate-limit and generic search errors", async () => {
     const user = userEvent.setup()
     fetchMock
-      .mockResolvedValueOnce(makeRes({}, 429))
+      .mockResolvedValueOnce(
+        makeRes({ error: "rate_limited", retryAfterSeconds: 60 }, 429)
+      )
       .mockResolvedValueOnce(makeRes({}, 500))
     renderPanel()
 
@@ -242,12 +244,32 @@ describe("ConcertMemoryAssistant", () => {
     await user.type(textarea, "Rolling Stones London 99")
     await user.click(screen.getByRole("button", { name: /find concert/i }))
 
-    expect(await screen.findByText(/too many searches/i)).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        /too many searches\. try again in about 1 minute/i
+      )
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: /try again/i }))
 
     expect(
       await screen.findByText(/something went wrong searching/i)
+    ).toBeInTheDocument()
+  })
+
+  test("keeps the fixed message for a 429 without the unified body", async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValueOnce(makeRes({}, 429))
+    renderPanel()
+
+    await user.type(
+      screen.getByLabelText(/what do you remember/i),
+      "Rolling Stones London 99"
+    )
+    await user.click(screen.getByRole("button", { name: /find concert/i }))
+
+    expect(
+      await screen.findByText(/too many searches — please wait a moment/i)
     ).toBeInTheDocument()
   })
 
@@ -328,6 +350,62 @@ describe("ConcertMemoryAssistant", () => {
       await screen.findByText(
         /couldn't add that concert\. check your connection/i
       )
+    ).toBeInTheDocument()
+  })
+
+  test("one-click add shows a friendly wait for the unified 429 and the 503 message", async () => {
+    const user = userEvent.setup()
+    fetchMock
+      .mockResolvedValueOnce(
+        makeRes({ candidates: [candidate()], parsed: null, hint: null })
+      )
+      .mockResolvedValueOnce(
+        makeRes({ error: "rate_limited", retryAfterSeconds: 60 }, 429)
+      )
+      .mockResolvedValueOnce(
+        makeRes({
+          candidates: [candidate({ id: "s2" })],
+          parsed: null,
+          hint: null,
+        })
+      )
+      .mockResolvedValueOnce(
+        makeRes(
+          {
+            error:
+              "Adding is unavailable right now. Please add the show with the form below.",
+          },
+          503
+        )
+      )
+
+    renderPanel()
+
+    await user.type(
+      screen.getByLabelText(/what do you remember/i),
+      "Rolling Stones London 99"
+    )
+    await user.click(screen.getByRole("button", { name: /find concert/i }))
+    await user.click(
+      await screen.findByRole("button", {
+        name: /add concert: the rolling stones/i,
+      })
+    )
+    expect(
+      await screen.findByText(
+        /slow down a moment\. try again in about 1 minute/i
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/rate_limited/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: /find concert/i }))
+    await user.click(
+      await screen.findByRole("button", {
+        name: /add concert: the rolling stones/i,
+      })
+    )
+    expect(
+      await screen.findByText(/adding is unavailable right now/i)
     ).toBeInTheDocument()
   })
 

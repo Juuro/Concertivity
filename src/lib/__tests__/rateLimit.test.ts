@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from "vitest"
-import { createRateLimiter, clientIpFrom } from "@/lib/rateLimit"
+import { createRateLimiter } from "@/lib/rateLimit"
 
 describe("createRateLimiter", () => {
   beforeEach(() => {
@@ -45,18 +45,5 @@ describe("createRateLimiter", () => {
     expect(limiter.check("c")).toBe(false)
     // Existing keys still work.
     expect(limiter.check("a")).toBe(true)
-  })
-})
-
-describe("clientIpFrom", () => {
-  test("takes the first x-forwarded-for entry", () => {
-    const headers = new Headers({
-      "x-forwarded-for": "203.0.113.7, 70.41.3.18",
-    })
-    expect(clientIpFrom(headers)).toBe("203.0.113.7")
-  })
-
-  test("falls back to 'anonymous' when absent", () => {
-    expect(clientIpFrom(new Headers())).toBe("anonymous")
   })
 })

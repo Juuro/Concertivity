@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import Dialog from "@/components/Dialog/Dialog"
 import { useToast } from "@/components/Toast/Toast"
+import { formatWait, parseRateLimited } from "@/utils/rateLimitMessage"
 import styles from "./FeedbackModal.module.scss"
 
 type Category = "BUG" | "FEATURE" | "GENERAL"
@@ -58,8 +59,12 @@ export default function FeedbackModal() {
       }
 
       if (!res.ok) {
+        const waitSeconds = parseRateLimited(res.status, data)
         showToast({
-          message: data.error || "Could not send feedback.",
+          message:
+            waitSeconds !== null
+              ? `You've sent a lot of feedback. Please try again in ${formatWait(waitSeconds)}.`
+              : data.error || "Could not send feedback.",
           type: "error",
         })
         return

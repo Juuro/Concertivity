@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useToast } from "@/components/Toast/Toast"
+import { formatWait, parseRateLimited } from "@/utils/rateLimitMessage"
 import type {
   CandidateShow,
   ConcertAiSearchResponse,
@@ -97,9 +98,15 @@ export default function ConcertMemoryAssistant() {
       })
 
       if (!res.ok) {
+        const waitSeconds =
+          res.status === 429
+            ? parseRateLimited(res.status, await res.json().catch(() => null))
+            : null
         const message =
           res.status === 429
-            ? "Too many searches — please wait a moment and try again."
+            ? waitSeconds !== null
+              ? `Too many searches. Try again in ${formatWait(waitSeconds)}.`
+              : "Too many searches — please wait a moment and try again."
             : "Something went wrong searching. Try again, or use the form below."
         setState({ type: "error", message })
         return
@@ -198,9 +205,13 @@ export default function ConcertMemoryAssistant() {
             type: "info",
           })
         } else {
+          const waitSeconds = parseRateLimited(res.status, data)
           showToast({
             message:
-              data?.error ?? "Couldn't add that concert. Please try again.",
+              waitSeconds !== null
+                ? `Slow down a moment. Try again in ${formatWait(waitSeconds)}.`
+                : (data?.error ??
+                  "Couldn't add that concert. Please try again."),
             type: "error",
           })
         }

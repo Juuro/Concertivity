@@ -27,11 +27,9 @@ vi.mock("@/lib/paddle/client", () => ({ createCheckoutTransaction: vi.fn() }))
 vi.mock("@/lib/paddle/entitlement", () => ({ isUserSuperfan: vi.fn() }))
 vi.mock("@/lib/paddle/trial", () => ({ getTrialEligibility: vi.fn() }))
 
-// The route owns a module-level limiter; replace it so tests control the verdict.
-const { limiterCheck } = vi.hoisted(() => ({ limiterCheck: vi.fn() }))
-vi.mock("@/lib/rateLimit", () => ({
-  createRateLimiter: () => ({ check: limiterCheck }),
-}))
+// Replace the shared limiter so tests control the verdict.
+const { enforce } = vi.hoisted(() => ({ enforce: vi.fn() }))
+vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: enforce }))
 
 const db = prisma as unknown as PrismaMock
 const getSession = vi.mocked(auth.api.getSession) as unknown as ReturnType<
@@ -57,7 +55,7 @@ beforeEach(() => {
   vi.stubEnv("ENABLE_PAYWALL", "true")
   getSession.mockResolvedValue(makeSession())
   superfan.mockResolvedValue(false)
-  limiterCheck.mockReturnValue(true)
+  enforce.mockResolvedValue(null)
   eligible.mockResolvedValue(false)
   db.user.findUnique.mockResolvedValue({
     paddleCustomerId: null,
@@ -253,11 +251,26 @@ describe("POST /api/paddle/checkout", () => {
   })
 
   it("answers 429 and calls nothing when the per-user limit is exceeded", async () => {
-    limiterCheck.mockReturnValue(false)
+    enforce.mockResolvedValue(
+      Response.json(
+        { error: "rate_limited", retryAfterSeconds: 60 },
+        { status: 429, headers: { "Retry-After": "60" } }
+      )
+    )
     const res = await post({ planKey: "monthly" })
     expect(res.status).toBe(429)
-    expect(await res.json()).toEqual({ error: "rate_limited" })
-    expect(limiterCheck).toHaveBeenCalledWith("user_1")
+    expect(res.headers.get("Retry-After")).toBe("60")
+    expect(await res.json()).toEqual({
+      error: "rate_limited",
+      retryAfterSeconds: 60,
+    })
+    expect(enforce).toHaveBeenCalledWith(expect.anything(), {
+      group: "mutation",
+      scope: "paddle-checkout",
+      userId: "user_1",
+      user: { max: 10, window: "60 s" },
+      ip: null,
+    })
     expect(eligible).not.toHaveBeenCalled()
     expect(createTx).not.toHaveBeenCalled()
   })
@@ -265,7 +278,7 @@ describe("POST /api/paddle/checkout", () => {
   it("does not consume the limit for unauthenticated requests", async () => {
     getSession.mockResolvedValue(null)
     await post({ planKey: "monthly" })
-    expect(limiterCheck).not.toHaveBeenCalled()
+    expect(enforce).not.toHaveBeenCalled()
   })
 
   describe("14-day trial", () => {

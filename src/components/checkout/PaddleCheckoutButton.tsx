@@ -6,6 +6,7 @@ import { useTypedSession } from "@/lib/auth-client"
 import { setPaddleConsentState } from "@/lib/paddle-consent"
 import { openPaddleCheckout } from "@/lib/paddle-client"
 import type { PaddlePlanKey } from "@/lib/paddle/config"
+import { formatWait, parseRateLimited } from "@/utils/rateLimitMessage"
 import styles from "./PaddleCheckoutButton.module.scss"
 
 interface PaddleCheckoutButtonProps {
@@ -64,6 +65,11 @@ export function PaddleCheckoutButton({
 
       if (res.status === 409 && data.error === "already_subscribed") {
         setError("You already have an active Superfan plan.")
+        return
+      }
+      const waitSeconds = parseRateLimited(res.status, data)
+      if (waitSeconds !== null) {
+        setError(`Too many attempts. Try again in ${formatWait(waitSeconds)}.`)
         return
       }
       if (!res.ok || !data.transactionId) {

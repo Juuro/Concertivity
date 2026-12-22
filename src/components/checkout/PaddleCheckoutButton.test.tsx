@@ -172,6 +172,27 @@ describe("PaddleCheckoutButton", () => {
     expect(open).not.toHaveBeenCalled()
   })
 
+  it("tells users how long to wait when checkout is rate limited", async () => {
+    respond(429, { error: "rate_limited", retryAfterSeconds: 60 })
+    renderButton()
+    click()
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(
+      "Too many attempts. Try again in about 1 minute."
+    )
+    expect(alert).not.toHaveTextContent("rate_limited")
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it("shows the generic error for a 429 without the unified body", async () => {
+    respond(429, {})
+    renderButton()
+    click()
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not start checkout. Please try again."
+    )
+  })
+
   it.each([
     ["a server error", 502, { error: "checkout_failed" }],
     ["a response without a transaction id", 200, {}],

@@ -4,7 +4,7 @@ import { z } from "zod"
 import { headers } from "next/headers"
 import { auth } from "@/lib/auth"
 import { isFeatureEnabled, FEATURE_FLAGS } from "@/utils/featureFlags"
-import { createRateLimiter, clientIpFrom } from "@/lib/rateLimit"
+import { enforceRateLimit } from "@/lib/rate-limit"
 import {
   buildCreateInputFromSetlist,
   type BuildSetlistResultCode,
@@ -15,9 +15,8 @@ import { ConcertAlreadyExistsError } from "@/lib/concerts/errors"
 
 export const dynamic = "force-dynamic"
 
-// Backfill is bursty (clicking through decades); generous but bounded.
-const userLimiter = createRateLimiter({ windowMs: 60_000, max: 20 })
-const ipLimiter = createRateLimiter({ windowMs: 60_000, max: 40 })
+// Backfill is bursty (clicking through decades); the limits below are generous
+// but bounded. Fails closed (503) when the shared store is down.
 
 // Setlist.fm setlist ids are short hex tokens. Constraining the format also
 // prevents the value from becoming an SSRF vector in the upstream URL.
@@ -79,15 +78,16 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  if (
-    !userLimiter.check(session.user.id) ||
-    !ipLimiter.check(clientIpFrom(request.headers))
-  ) {
-    return NextResponse.json(
-      { error: "Slow down a moment — too many adds. Try again shortly." },
-      { status: 429, headers: { "Retry-After": "60" } }
-    )
-  }
+  const limited = await enforceRateLimit(request, {
+    group: "external-cost",
+    scope: "from-setlist",
+    userId: session.user.id,
+    user: { max: 20, window: "60 s" },
+    ip: { max: 40, window: "60 s" },
+    signedIn: "both",
+    failClosed: true,
+  })
+  if (limited) return limited
 
   let json: unknown
   try {

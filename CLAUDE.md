@@ -73,6 +73,7 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
   - `ENABLE_MAP_PAGE`
   - `ENABLE_PAYWALL` (Paddle subscription billing: gates `/api/paddle/checkout`, `/api/paddle/subscription`, the `/pricing` Paddle lookups and the settings billing section. Off by default.)
   - `ENABLE_CONCERT_AI_SEARCH` (AI "help me remember" backfill: Groq parse + Setlist.fm search; gates the inline panel on `/concerts/new` and the `/api/concerts/ai-search` + `/api/concerts/from-setlist` routes. Off by default. Sends user prose to Groq (US) — privacy-policy/sub-processor update required before production use.)
+  - `ENABLE_SHARED_RATE_LIMIT` (shared Upstash Redis store behind `enforceRateLimit()`. Off by default: routes then use per-instance in-memory limits. Stores a keyed hash of the client IP or the user id with a TTL. Privacy-policy/sub-processor update (PR #456) required before enabling in production.)
 - Do not bypass flags in UI or API logic.
 
 ## Animations

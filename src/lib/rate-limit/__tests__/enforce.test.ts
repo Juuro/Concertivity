@@ -137,14 +137,42 @@ describe("key policy (US2)", () => {
     expect(res?.status).toBe(429)
   })
 
-  test("a user denial stops before the address is counted", async () => {
+  test("a user denial still counts the address, and both run together", async () => {
     checkStoreMock.mockResolvedValueOnce(deny)
+    const res = await enforceRateLimit(req(), {
+      group: "external-cost",
+      userId: "u1",
+      signedIn: "both",
+    })
+    expect(res?.status).toBe(429)
+    expect(checkStoreMock).toHaveBeenCalledTimes(2)
+  })
+
+  test("the user and address checks do not wait for each other", async () => {
+    const started: string[] = []
+    checkStoreMock.mockImplementation(async (input: { kind: string }) => {
+      started.push(input.kind)
+      await new Promise((r) => setTimeout(r, 10))
+      return allow
+    })
     await enforceRateLimit(req(), {
       group: "external-cost",
       userId: "u1",
       signedIn: "both",
     })
-    expect(checkStoreMock).toHaveBeenCalledTimes(1)
+    expect(started).toEqual(["u", "ip"])
+  })
+
+  test("the longest wait of the refusing checks is reported", async () => {
+    checkStoreMock
+      .mockResolvedValueOnce({ success: false, retryAfterSeconds: 60 })
+      .mockResolvedValueOnce({ success: false, retryAfterSeconds: 900 })
+    const res = await enforceRateLimit(req(), {
+      group: "external-cost",
+      userId: "u1",
+      signedIn: "both",
+    })
+    expect(res?.headers.get("Retry-After")).toBe("900")
   })
 
   test("two signed-in users on one address do not count against each other", async () => {
@@ -303,6 +331,17 @@ describe("store outage (US5)", () => {
     })
     expect(res?.status).toBe(503)
     expect(checkStoreMock).not.toHaveBeenCalled()
+  })
+
+  test("a failure on one route does not hide a failure on another", async () => {
+    checkStoreMock.mockRejectedValue(new StoreUnavailableError("error"))
+    await enforceRateLimit(req(), { group: "feedback" })
+    await enforceRateLimit(req(), {
+      group: "external-cost",
+      scope: "ai-search",
+      failClosed: true,
+    })
+    expect(captureMessage).toHaveBeenCalledTimes(2)
   })
 
   test("failures are reported once a minute without identifiers", async () => {

@@ -7,13 +7,21 @@ const MIN_SECRET_LENGTH = 32
  * x-forwarded-for and x-real-ip are overwritten with the client's public IP, so a
  * caller cannot choose their own. x-vercel-forwarded-for comes first because,
  * unlike x-forwarded-for, it is not replaced by a proxy placed in front of
- * Vercel. Outside Vercel (local development) these headers are caller-controlled.
+ * Vercel, and it is read only when running on Vercel (VERCEL is set), so it is
+ * not one more header a caller can invent elsewhere.
+ *
+ * Outside Vercel the other two headers are whatever the proxy in front of the
+ * app sends. A self-hosted deployment must put a proxy in front that
+ * overwrites x-forwarded-for; without one a caller can choose their own
+ * address. There is no trusted-proxy setting.
  *
  * Returns null when no header carries a value. Never returns a shared
  * placeholder such as "anonymous", so unknown callers cannot share a bucket.
  */
 export function getClientAddress(headers: Headers): string | null {
-  const vercel = headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim()
+  const vercel = process.env.VERCEL
+    ? headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim()
+    : undefined
   if (vercel) return counterAddress(vercel)
   const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim()
   if (forwarded) return counterAddress(forwarded)
@@ -36,6 +44,13 @@ export function counterAddress(raw: string): string {
     value
   )
   if (mapped) return mapped[1]
+  const mappedHex =
+    /^(?:0{0,4}:){0,5}:?ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(value)
+  if (mappedHex) {
+    const high = parseInt(mappedHex[1], 16)
+    const low = parseInt(mappedHex[2], 16)
+    return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`
+  }
 
   const halves = value.split("::")
   if (halves.length > 2) return raw

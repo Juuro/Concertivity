@@ -1,10 +1,27 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { getClientAddress, hashAddress, hasHashSecret } from "../clientIp"
 
 const SECRET = "a".repeat(32)
 
 describe("getClientAddress", () => {
-  test("prefers x-vercel-forwarded-for over x-forwarded-for", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  test("ignores x-vercel-forwarded-for when not running on Vercel", () => {
+    vi.stubEnv("VERCEL", "")
+    const h = new Headers({
+      "x-vercel-forwarded-for": "203.0.113.7",
+      "x-forwarded-for": "198.51.100.99",
+    })
+    expect(getClientAddress(h)).toBe("198.51.100.99")
+    expect(
+      getClientAddress(new Headers({ "x-vercel-forwarded-for": "203.0.113.7" }))
+    ).toBeNull()
+  })
+
+  test("prefers x-vercel-forwarded-for over x-forwarded-for on Vercel", () => {
+    vi.stubEnv("VERCEL", "1")
     const h = new Headers({
       "x-vercel-forwarded-for": "203.0.113.7",
       "x-forwarded-for": "198.51.100.99",
@@ -53,6 +70,11 @@ describe("IPv6 counting", () => {
 
   test("IPv4-mapped IPv6 counts as the IPv4 address", () => {
     expect(key("::ffff:203.0.113.7")).toBe("203.0.113.7")
+  })
+
+  test("IPv4-mapped IPv6 written in hex counts as the IPv4 address", () => {
+    expect(key("::ffff:c000:0201")).toBe("192.0.2.1")
+    expect(key("::ffff:cb00:7107")).toBe("203.0.113.7")
   })
 
   test("IPv4 and unparseable values are left alone", () => {

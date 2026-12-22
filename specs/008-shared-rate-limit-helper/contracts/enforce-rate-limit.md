@@ -40,12 +40,12 @@ export function enforceRateLimit(
 ## Behavior
 
 0. If `ENABLE_SHARED_RATE_LIMIT` is off, run every check on the in-memory limiter (no store call, no log, never a 503).
-1. Resolve the client address (first entry of `x-vercel-forwarded-for`, then `x-forwarded-for`, then `x-real-ip`).
+1. Resolve the client address (first entry of `x-vercel-forwarded-for` when running on Vercel, then `x-forwarded-for`, then `x-real-ip`). IPv6 is counted per /64; an IPv4-mapped address counts as the IPv4 address.
 2. Anonymous and no address → 400 `client_address_unavailable`.
 3. Choose checks: signed-in with a user limit → user (plus address when `signedIn: "both"` and an address exists); otherwise address.
 4. Run each check against the shared store (timeout 1500 ms).
 5. Store failure (throw, `reason: "timeout"`, bad response): `failClosed` → 503 per route; otherwise run the same checks on the in-memory limiter. Log once per minute per instance, structured, no identifiers.
-6. Checks run in order (user, then address). The first denied check → 429 with that limit's window length as `retryAfterSeconds`; later checks are not counted.
+6. All checks run at the same time and each counts the request. Any denied check → 429, with the longest window among the denying limits as `retryAfterSeconds`.
 
 ## Test seams
 

@@ -27,16 +27,20 @@ interface Verdict {
 }
 
 const REPORT_INTERVAL_MS = 60_000
-let lastReportAt = 0
+const lastReportAt = new Map<string, number>()
 
 /**
- * Report a store failure at most once per minute per instance. Carries only
- * the group, scope and a coarse reason: no address, hash or user id.
+ * Report a store failure at most once per minute per group and scope on each
+ * instance, so a failure on one route cannot hide a failure on another.
+ * Carries only the group, scope and a coarse reason: no address, hash or user
+ * id.
  */
 function reportStoreFailure(limits: ResolvedLimits, reason: string): void {
   const now = Date.now()
-  if (lastReportAt !== 0 && now - lastReportAt < REPORT_INTERVAL_MS) return
-  lastReportAt = now
+  const key = `${limits.group}:${limits.scope ?? ""}`
+  const last = lastReportAt.get(key)
+  if (last !== undefined && now - last < REPORT_INTERVAL_MS) return
+  lastReportAt.set(key, now)
   const fields = {
     event: "rate_limit_store_unavailable",
     group: limits.group,
@@ -51,7 +55,7 @@ function reportStoreFailure(limits: ResolvedLimits, reason: string): void {
 }
 
 export function resetReporterForTests(): void {
-  lastReportAt = 0
+  lastReportAt.clear()
 }
 
 /**
@@ -92,30 +96,39 @@ function planChecks(
   return checks
 }
 
+/**
+ * Run every check against the store at the same time, so a request that has
+ * both a user and an address limit waits for one store timeout at most, not
+ * two. Every check counts the request, whichever of them refuses it.
+ */
 async function runOnStore(
   limits: ResolvedLimits,
   checks: Check[]
 ): Promise<Verdict> {
-  for (const check of checks) {
-    let identifier: string
-    try {
-      identifier =
-        check.kind === "ip" ? hashAddress(check.subject) : check.subject
-    } catch {
-      throw new StoreUnavailableError("error")
-    }
-    const result = await checkStore({
-      group: limits.group,
-      scope: limits.scope,
-      kind: check.kind,
-      identifier,
-      limit: check.limit,
+  const results = await Promise.all(
+    checks.map((check) => {
+      let identifier: string
+      try {
+        identifier =
+          check.kind === "ip" ? hashAddress(check.subject) : check.subject
+      } catch {
+        throw new StoreUnavailableError("error")
+      }
+      return checkStore({
+        group: limits.group,
+        scope: limits.scope,
+        kind: check.kind,
+        identifier,
+        limit: check.limit,
+      })
     })
-    if (!result.success) {
-      return { allowed: false, retryAfterSeconds: result.retryAfterSeconds }
-    }
+  )
+  const denied = results.filter((r) => !r.success)
+  if (denied.length === 0) return { allowed: true, retryAfterSeconds: 0 }
+  return {
+    allowed: false,
+    retryAfterSeconds: Math.max(...denied.map((r) => r.retryAfterSeconds)),
   }
-  return { allowed: true, retryAfterSeconds: 0 }
 }
 
 function runOnFallback(limits: ResolvedLimits, checks: Check[]): Verdict {

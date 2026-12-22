@@ -33,7 +33,7 @@ All Technical Context items are resolved; no open clarifications. Library facts 
 
 ## R6. Client address
 
-- **Decision**: first entry of `x-vercel-forwarded-for`, then `x-forwarded-for`, then `x-real-ip`; empty or missing is "no address". On Vercel all three are set by the platform and overwrite anything the client sends (Vercel request-headers docs). `x-vercel-forwarded-for` comes first because a proxy placed in front of Vercel replaces `x-forwarded-for` but not that header.
+- **Decision**: first entry of `x-vercel-forwarded-for`, then `x-forwarded-for`, then `x-real-ip`; empty or missing is "no address". On Vercel all three are set by the platform and overwrite anything the client sends (Vercel request-headers docs); `x-vercel-forwarded-for` is read only when `VERCEL` is set. `x-vercel-forwarded-for` comes first because a proxy placed in front of Vercel replaces `x-forwarded-for` but not that header.
 - **Rationale**: matches current behavior minus the `"anonymous"` default. Spoofing of these headers is a platform concern already covered by the edge layer (#452).
 
 ## R7. Feature flag and unconfigured store
@@ -62,6 +62,8 @@ All Technical Context items are resolved; no open clarifications. Library facts 
 ## R11: Review follow-ups kept as designed (2026-12-22)
 
 - **Wait time is the full window (R10 stands).** A review suggested returning the store's remaining time instead. A sliding window can still refuse a request right after the store's `reset`, so a shorter wait makes honest clients retry into another 429. The cost is a longer wait than strictly needed.
-- **A request denied on the address check has already counted against the user.** With `signedIn: "both"` the user counter runs first. Checking all counters before spending any would need a second store round trip per request on the two AI routes. Accepted: the user limit is the looser guard there, and a shared address that is already full is itself the abuse signal.
+- **A refused request still counts against every limit that applies.** With `signedIn: "both"` the user and address checks run at the same time, so one store timeout bounds the wait (two checks one after the other could wait about 3 s on a degraded store) and a request is never counted twice after a partial failure. The cost: a request refused on one limit also spends the other. Checking all counters before spending any would need an extra store round trip per request on the two AI routes. Accepted.
+- **The failure log is throttled per group and scope**, once a minute on each instance, so a failure on one route cannot hide a failure on another.
+- **Client address headers.** `x-vercel-forwarded-for` is read only when `VERCEL` is set. `x-forwarded-for` and `x-real-ip` are read everywhere, as before. A self-hosted deployment needs a proxy in front that overwrites `x-forwarded-for`; there is no trusted-proxy setting. Hex IPv4-mapped IPv6 (`::ffff:c000:0201`) is converted to its IPv4 address.
 - **Address-less anonymous callers still get 400** (clarification Q2). `yarn dev` and Vercel both supply a forwarding header; the feedback form now shows a plain message instead of the raw code.
 - **IPv6 is counted per /64.** One subscriber normally holds a whole /64, so full-address keys would give a caller unlimited buckets.

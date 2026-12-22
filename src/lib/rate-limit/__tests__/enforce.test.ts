@@ -222,6 +222,13 @@ describe("key policy (US2)", () => {
     expect(checkStoreMock).not.toHaveBeenCalled()
   })
 
+  test("anonymous with no address gets 400 even with the shared store off", async () => {
+    hasStoreFlagMock.mockReturnValue(false)
+    const res = await enforceRateLimit(req({}), { group: "feedback" })
+    expect(res?.status).toBe(400)
+    expect(await res?.json()).toEqual({ error: "client_address_unavailable" })
+  })
+
   test("signed-in with no address is served under the user limit", async () => {
     expect(
       await enforceRateLimit(req({}), { group: "external-cost", userId: "u1" })

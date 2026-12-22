@@ -6,7 +6,11 @@ import { useTypedSession } from "@/lib/auth-client"
 import { setPaddleConsentState } from "@/lib/paddle-consent"
 import { openPaddleCheckout } from "@/lib/paddle-client"
 import type { PaddlePlanKey } from "@/lib/paddle/config"
-import { formatWait, parseRateLimited } from "@/utils/rateLimitMessage"
+import {
+  formatWait,
+  formatWaitDe,
+  parseRateLimited,
+} from "@/utils/rateLimitMessage"
 import styles from "./PaddleCheckoutButton.module.scss"
 
 interface PaddleCheckoutButtonProps {
@@ -69,7 +73,11 @@ export function PaddleCheckoutButton({
       }
       const waitSeconds = parseRateLimited(res.status, data)
       if (waitSeconds !== null) {
-        setError(`Too many attempts. Try again in ${formatWait(waitSeconds)}.`)
+        setError(
+          localeDe
+            ? `Zu viele Versuche. Bitte versuche es in ${formatWaitDe(waitSeconds)} erneut.`
+            : `Too many attempts. Try again in ${formatWait(waitSeconds)}.`
+        )
         return
       }
       if (!res.ok || !data.transactionId) {

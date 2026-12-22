@@ -18,6 +18,15 @@ export function parseRateLimited(status: number, data: unknown): number | null {
   return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 60
 }
 
+/** German plain-language wait, e.g. "etwa 30 Sekunden" or "etwa 15 Minuten". */
+export function formatWaitDe(seconds: number): string {
+  if (seconds < 60) {
+    return `etwa ${seconds} ${seconds === 1 ? "Sekunde" : "Sekunden"}`
+  }
+  const minutes = Math.ceil(seconds / 60)
+  return `etwa ${minutes} ${minutes === 1 ? "Minute" : "Minuten"}`
+}
+
 /** Plain-language wait, e.g. "about 30 seconds" or "about 15 minutes". */
 export function formatWait(seconds: number): string {
   if (seconds < 60) {

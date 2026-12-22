@@ -184,6 +184,15 @@ describe("PaddleCheckoutButton", () => {
     expect(open).not.toHaveBeenCalled()
   })
 
+  it("tells German users how long to wait when checkout is rate limited", async () => {
+    respond(429, { error: "rate_limited", retryAfterSeconds: 900 })
+    renderButton({ localeDe: true })
+    click()
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Zu viele Versuche. Bitte versuche es in etwa 15 Minuten erneut."
+    )
+  })
+
   it("shows the generic error for a 429 without the unified body", async () => {
     respond(429, {})
     renderButton()

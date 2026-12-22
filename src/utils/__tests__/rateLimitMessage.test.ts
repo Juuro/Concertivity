@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { formatWait, parseRateLimited } from "../rateLimitMessage"
+import { formatWait, formatWaitDe, parseRateLimited } from "../rateLimitMessage"
 
 describe("parseRateLimited", () => {
   test("returns the wait for the unified 429", () => {
@@ -33,5 +33,18 @@ describe("formatWait", () => {
     expect(formatWait(60)).toBe("about 1 minute")
     expect(formatWait(900)).toBe("about 15 minutes")
     expect(formatWait(61)).toBe("about 2 minutes")
+  })
+})
+
+describe("formatWaitDe", () => {
+  test("seconds under a minute", () => {
+    expect(formatWaitDe(1)).toBe("etwa 1 Sekunde")
+    expect(formatWaitDe(30)).toBe("etwa 30 Sekunden")
+  })
+
+  test("minutes from 60 seconds, rounded up", () => {
+    expect(formatWaitDe(60)).toBe("etwa 1 Minute")
+    expect(formatWaitDe(900)).toBe("etwa 15 Minuten")
+    expect(formatWaitDe(61)).toBe("etwa 2 Minuten")
   })
 })

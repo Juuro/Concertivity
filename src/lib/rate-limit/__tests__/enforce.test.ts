@@ -8,8 +8,8 @@ const { checkStoreMock, hasStoreFlagMock, captureMessage } = vi.hoisted(() => ({
 }))
 
 vi.mock("@sentry/nextjs", () => ({ captureMessage }))
-vi.mock("../store", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../store")>()
+vi.mock("@/lib/rate-limit/store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/rate-limit/store")>()
   return {
     ...actual,
     checkStore: checkStoreMock,
@@ -17,10 +17,13 @@ vi.mock("../store", async (importOriginal) => {
   }
 })
 
-import { enforceRateLimit, resetReporterForTests } from "../enforce"
-import { resetFallbackForTests } from "../fallback"
-import { StoreUnavailableError } from "../store"
-import { hashAddress } from "../clientIp"
+import {
+  enforceRateLimit,
+  resetReporterForTests,
+} from "@/lib/rate-limit/enforce"
+import { resetFallbackForTests } from "@/lib/rate-limit/fallback"
+import { StoreUnavailableError } from "@/lib/rate-limit/store"
+import { hashAddress } from "@/lib/rate-limit/clientIp"
 
 const SECRET = "x".repeat(32)
 const IP = "203.0.113.7"
@@ -146,6 +149,22 @@ describe("key policy (US2)", () => {
     })
     expect(res?.status).toBe(429)
     expect(checkStoreMock).toHaveBeenCalledTimes(2)
+  })
+
+  test("the fallback reports the longest wait and counts every check", async () => {
+    hasStoreFlagMock.mockReturnValue(false)
+    const options = {
+      group: "external-cost" as const,
+      scope: "wait-test",
+      userId: "u1",
+      signedIn: "both" as const,
+      user: { max: 1, window: "60 s" as const },
+      ip: { max: 1, window: "15 m" as const },
+    }
+    expect(await enforceRateLimit(req(), options)).toBeNull()
+    const res = await enforceRateLimit(req(), options)
+    expect(res?.status).toBe(429)
+    expect(res?.headers.get("Retry-After")).toBe("900")
   })
 
   test("the user and address checks do not wait for each other", async () => {

@@ -1,7 +1,7 @@
-export { enforceRateLimit } from "./enforce"
+export { enforceRateLimit } from "@/lib/rate-limit/enforce"
 export type {
   RateLimit,
   RateLimitGroupName,
   RateLimitOptions,
   RateLimitWindow,
-} from "./groups"
+} from "@/lib/rate-limit/groups"

@@ -43,7 +43,9 @@ export function counterAddress(raw: string): string {
   const mapped = /^(?:0{0,4}:){0,5}:?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(
     value
   )
-  if (mapped) return mapped[1]
+  if (mapped && mapped[1].split(".").every((octet) => Number(octet) <= 255)) {
+    return mapped[1]
+  }
   const mappedHex =
     /^(?:0{0,4}:){0,5}:?ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(value)
   if (mappedHex) {

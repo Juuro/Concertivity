@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { checkFallback, resetFallbackForTests } from "../fallback"
+import { checkFallback, resetFallbackForTests } from "@/lib/rate-limit/fallback"
 
 const limit = { max: 2, window: "60 s" } as const
 

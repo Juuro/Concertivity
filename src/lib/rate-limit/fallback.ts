@@ -3,7 +3,7 @@ import {
   windowSeconds,
   type RateLimit,
   type RateLimitGroupName,
-} from "./groups"
+} from "@/lib/rate-limit/groups"
 
 /**
  * Per-instance fallback used when the shared store is off or unavailable.

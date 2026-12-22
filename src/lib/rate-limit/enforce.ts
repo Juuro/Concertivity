@@ -1,18 +1,22 @@
 import * as Sentry from "@sentry/nextjs"
-import { checkFallback } from "./fallback"
-import { getClientAddress, hashAddress } from "./clientIp"
+import { checkFallback } from "@/lib/rate-limit/fallback"
+import { getClientAddress, hashAddress } from "@/lib/rate-limit/clientIp"
 import {
   resolveLimits,
   type RateLimit,
   type RateLimitOptions,
   type ResolvedLimits,
-} from "./groups"
+} from "@/lib/rate-limit/groups"
 import {
   limitedResponse,
   noAddressResponse,
   unavailableResponse,
-} from "./responses"
-import { checkStore, hasStoreFlag, StoreUnavailableError } from "./store"
+} from "@/lib/rate-limit/responses"
+import {
+  checkStore,
+  hasStoreFlag,
+  StoreUnavailableError,
+} from "@/lib/rate-limit/store"
 
 interface Check {
   kind: "u" | "ip"
@@ -131,20 +135,27 @@ async function runOnStore(
   }
 }
 
+/**
+ * Same rule as the store: every check counts the request, and the longest wait
+ * among the refusing limits is reported, so a retry after it is not refused
+ * again by the longer limit.
+ */
 function runOnFallback(limits: ResolvedLimits, checks: Check[]): Verdict {
-  for (const check of checks) {
-    const result = checkFallback(
+  const results = checks.map((check) =>
+    checkFallback(
       limits.group,
       limits.scope,
       check.kind,
       check.subject,
       check.limit
     )
-    if (!result.allowed) {
-      return { allowed: false, retryAfterSeconds: result.retryAfterSeconds }
-    }
+  )
+  const denied = results.filter((r) => !r.allowed)
+  if (denied.length === 0) return { allowed: true, retryAfterSeconds: 0 }
+  return {
+    allowed: false,
+    retryAfterSeconds: Math.max(...denied.map((r) => r.retryAfterSeconds)),
   }
-  return { allowed: true, retryAfterSeconds: 0 }
 }
 
 /**

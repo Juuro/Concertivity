@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { getClientAddress, hashAddress, hasHashSecret } from "../clientIp"
+import {
+  getClientAddress,
+  hashAddress,
+  hasHashSecret,
+} from "@/lib/rate-limit/clientIp"
 
 const SECRET = "a".repeat(32)
 
@@ -70,6 +74,10 @@ describe("IPv6 counting", () => {
 
   test("IPv4-mapped IPv6 counts as the IPv4 address", () => {
     expect(key("::ffff:203.0.113.7")).toBe("203.0.113.7")
+  })
+
+  test("an IPv4-mapped address with an octet above 255 is not treated as IPv4", () => {
+    expect(key("::ffff:999.1.1.1")).not.toBe("999.1.1.1")
   })
 
   test("IPv4-mapped IPv6 written in hex counts as the IPv4 address", () => {

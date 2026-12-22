@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { GROUPS, resolveLimits, windowSeconds } from "../groups"
+import { GROUPS, resolveLimits, windowSeconds } from "@/lib/rate-limit/groups"
 
 describe("GROUPS defaults", () => {
   test("match the documented table", () => {

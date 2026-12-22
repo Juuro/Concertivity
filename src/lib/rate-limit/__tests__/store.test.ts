@@ -35,7 +35,7 @@ import {
   resetStoreForTests,
   StoreUnavailableError,
   STORE_TIMEOUT_MS,
-} from "../store"
+} from "@/lib/rate-limit/store"
 
 const ENV_KEYS = [
   "ENABLE_SHARED_RATE_LIMIT",

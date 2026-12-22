@@ -1,12 +1,12 @@
 import { Ratelimit } from "@upstash/ratelimit"
 import { Redis } from "@upstash/redis"
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/utils/featureFlags"
-import { hasHashSecret } from "./clientIp"
+import { hasHashSecret } from "@/lib/rate-limit/clientIp"
 import {
   windowSeconds,
   type RateLimit,
   type RateLimitGroupName,
-} from "./groups"
+} from "@/lib/rate-limit/groups"
 
 /**
  * Shared counter store (Upstash Redis, sliding window). This is the only file

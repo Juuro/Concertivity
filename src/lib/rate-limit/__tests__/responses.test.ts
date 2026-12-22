@@ -4,7 +4,7 @@ import {
   limitedResponse,
   noAddressResponse,
   unavailableResponse,
-} from "../responses"
+} from "@/lib/rate-limit/responses"
 
 describe("limitedResponse", () => {
   test("status, header and body agree", async () => {

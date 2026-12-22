@@ -19,7 +19,7 @@ export default function PrivacyPage() {
             This privacy policy explains how we collect, use, store, and protect
             your personal data when you use Concertivity. It complies with the
             EU General Data Protection Regulation (GDPR) and the German Federal
-            Data Protection Act (BDSG). Last updated: 7 June 2026.
+            Data Protection Act (BDSG). Last updated: 22 December 2026.
           </p>
 
           <section aria-labelledby="controller-heading">
@@ -119,6 +119,16 @@ export default function PrivacyPage() {
                 reliability (Art. 6(1)(f) GDPR).
               </li>
               <li>
+                <strong>Rate limiting and abuse prevention:</strong> To limit
+                how often our API can be called, we count requests in a
+                short-lived counter. The counter is linked to your internal user
+                identifier or to a keyed hash of your IP address; we do not
+                store the IP address itself, your email, your name, or the
+                content of the request in it. <em>Legal basis:</em> Legitimate
+                interest in security, abuse prevention, and cost control (Art.
+                6(1)(f) GDPR).
+              </li>
+              <li>
                 <strong>Error and performance monitoring:</strong> We use a
                 third-party service (Sentry) to detect, diagnose and fix errors,
                 and to monitor application performance. When you are logged in
@@ -186,6 +196,22 @@ export default function PrivacyPage() {
                 <strong>Database:</strong> PostgreSQL database (e.g. Prisma
                 Postgres / Vercel Postgres, or your configured provider). Data
                 may be stored in the EU or USA depending on configuration.
+              </li>
+              <li>
+                <strong>Rate limiting:</strong> Upstash, Inc. (USA) – stores our
+                request counters (hashed IP address or internal user ID, and a
+                request count) in a database in an EU region. As a US company,
+                Upstash may receive data in the USA; transfers are governed by
+                the EU-US Data Privacy Framework or Standard Contractual Clauses
+                under its{" "}
+                <a
+                  href="https://upstash.com/static/trust/dpa.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Data Processing Addendum
+                </a>{" "}
+                (Art. 28 GDPR).
               </li>
               <li>
                 <strong>Email:</strong> Resend Inc. – transactional emails
@@ -292,12 +318,12 @@ export default function PrivacyPage() {
               4. Transfers to Third Countries
             </h2>
             <p>
-              Some processors (e.g. Vercel, Resend, GitHub, Sentry, Groq,
-              Setlist.fm / Live Nation Entertainment) may process data in the
-              USA or other non‑EEA countries. We ensure appropriate safeguards
-              such as adequacy decisions, Standard Contractual Clauses, or the
-              EU-US Data Privacy Framework where applicable, in addition to the
-              data processing agreements mentioned above.
+              Some processors (e.g. Vercel, Upstash, Resend, GitHub, Sentry,
+              Groq, Setlist.fm / Live Nation Entertainment) may process data in
+              the USA or other non‑EEA countries. We ensure appropriate
+              safeguards such as adequacy decisions, Standard Contractual
+              Clauses, or the EU-US Data Privacy Framework where applicable, in
+              addition to the data processing agreements mentioned above.
             </p>
           </section>
 
@@ -331,6 +357,12 @@ export default function PrivacyPage() {
                 information) are generally retained for 7–30 days, unless a
                 longer retention period is required in the context of specific
                 security incidents or legal obligations.
+              </li>
+              <li>
+                <strong>Rate limit counters:</strong> Counting windows are 1 or
+                15 minutes long. Each counter is deleted automatically after at
+                most twice its window plus one second (about 31 minutes at the
+                longest).
               </li>
               <li>
                 <strong>Product feedback submissions:</strong> Stored until they

@@ -90,7 +90,7 @@ describe("over-long path values answer like unknown records", () => {
 
   test("band enrichment by slug", async () => {
     const res = await bandEnrich(request("/x", "GET"), {
-      params: Promise.resolve({ slug: "a".repeat(251) }),
+      params: Promise.resolve({ slug: "a".repeat(401) }),
     })
     expect(res.status).toBe(404)
     expect(db.band.findUnique).not.toHaveBeenCalled()

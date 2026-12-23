@@ -9,6 +9,8 @@ import {
   slugParamSchema,
   textSchema,
 } from "./fields"
+import { concertFiltersQuery } from "./lists"
+import { slugify } from "@/utils/helpers"
 
 const paging = pagingQuery(50, 100)
 
@@ -46,9 +48,19 @@ describe("text blocks", () => {
   test("limits lengths", () => {
     expect(idSchema.safeParse("").success).toBe(false)
     expect(idSchema.safeParse("a".repeat(65)).success).toBe(false)
-    expect(slugParamSchema.safeParse("a".repeat(251)).success).toBe(false)
+    expect(slugParamSchema.safeParse("a".repeat(400)).success).toBe(true)
+    expect(slugParamSchema.safeParse("a".repeat(401)).success).toBe(false)
     expect(freeTextSchema.safeParse("a".repeat(201)).success).toBe(false)
     expect(freeTextSchema.safeParse("a".repeat(200)).success).toBe(true)
+  })
+})
+
+describe("long generated slugs", () => {
+  test("accepts the slug of the longest band name as a list filter", () => {
+    // Each of these letters becomes two in a slug.
+    const slug = slugify("ö".repeat(200))
+    expect(slug).toHaveLength(400)
+    expect(concertFiltersQuery.safeParse({ bandSlug: slug }).success).toBe(true)
   })
 })
 

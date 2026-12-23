@@ -32,6 +32,6 @@
 - **Rationale**: Same as today, and safe because handlers use only parsed fields.
 
 ## Path values
-- **Decision**: Ids at most 64, slugs at most 250. A bad one gets that route's "not found" answer (404).
+- **Decision**: Ids at most 64, slugs at most 400. A bad one gets that route's "not found" answer (404).
 - **Rationale**: Same as `GET /api/concerts/[id]`.
-- **Note**: A 200-character name with letters like `ß` can produce a slug longer than 250. Accepted as practically impossible; raise the limit if it ever matters.
+- **Note**: A 200-character name with letters like `ö` gives a 400-character slug, so slugs are capped at 400, on create and on read. Band links are capped at 2048.

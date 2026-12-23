@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { booleanParamSchema, idSchema } from "./fields"
+import { booleanParamSchema, idSchema } from "@/lib/validations/fields"
 
 // 100 is the largest page an admin list can show, so no selection is larger.
 const idList = z.array(idSchema).min(1).max(100)

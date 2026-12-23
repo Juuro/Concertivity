@@ -46,7 +46,7 @@ Every id list holds 1 to 100 ids.
 
 | Route | Input |
 |-------|-------|
-| `GET /api/concerts` | `direction` `forward`/`backward`; `year` four digits; `cursor` 1 to 64; `bandSlug`, `city` at most 200. An empty value counts as absent for `direction`, `year`, `bandSlug`, `city`; an empty `cursor` is refused |
+| `GET /api/concerts` | `direction` `forward`/`backward`; `year` four digits; `cursor` 1 to 64; `bandSlug` at most 400, `city` at most 200. An empty value counts as absent for `direction`, `year`, `bandSlug`, `city`; an empty `cursor` is refused |
 | `GET /api/festivals/search` | `q` trimmed, shortened to 100; under 2 characters returns `[]` |
 | `GET /api/admin/bands/duplicates` | `threshold` 0 to 1; unreadable gives 0.75, out of range is refused |
 | `GET /api/admin/activity` | `action`, `targetType` at most 200 |

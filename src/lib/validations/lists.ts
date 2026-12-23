@@ -4,8 +4,9 @@ import {
   idSchema,
   limitSchema,
   pagingQuery,
+  slugParamSchema,
   textSchema,
-} from "./fields"
+} from "@/lib/validations/fields"
 
 const MAX_SEARCH_LENGTH = 100
 const DEFAULT_THRESHOLD = 0.75
@@ -23,7 +24,7 @@ export const concertFiltersQuery = z.object({
       .regex(/^\d{4}$/, "must be a four-digit year")
       .transform(Number)
   ),
-  bandSlug: emptyAsAbsent(freeTextSchema),
+  bandSlug: emptyAsAbsent(slugParamSchema),
   city: emptyAsAbsent(freeTextSchema),
 })
 

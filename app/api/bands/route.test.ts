@@ -108,6 +108,11 @@ describe("POST /api/bands input", () => {
     ["empty genre", { name: "Tool", genres: [""] }],
     ["blank genre", { name: "Tool", genres: ["rock", "  "] }],
     ["long bio", { name: "Tool", bio: "a".repeat(5001) }],
+    ["long slug", { name: "Tool", slug: "a".repeat(401) }],
+    [
+      "long website URL",
+      { name: "Tool", websiteUrl: `https://a.com/${"a".repeat(2048)}` },
+    ],
   ])("refuses %s", async (_label, body) => {
     const res = await post(body)
     expect(res.status).toBe(400)

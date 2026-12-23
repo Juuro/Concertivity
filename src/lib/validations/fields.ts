@@ -10,7 +10,9 @@ export const textSchema = z
 
 export const freeTextSchema = textSchema.max(200)
 export const idSchema = textSchema.min(1).max(64)
-export const slugParamSchema = textSchema.min(1).max(250)
+/** A name has at most 200 characters, and slugify turns some into two. */
+export const MAX_SLUG_LENGTH = 400
+export const slugParamSchema = textSchema.min(1).max(MAX_SLUG_LENGTH)
 
 export const booleanParamSchema = z
   .enum(["true", "false"])
@@ -19,16 +21,19 @@ export const booleanParamSchema = z
 
 /** An http(s) link. Empty text and null both mean "no link". */
 export const httpUrlSchema = (message: string) =>
-  textSchema.nullable().transform((value, ctx) => {
-    if (value === null || value === "") return null
+  textSchema
+    .max(2048)
+    .nullable()
+    .transform((value, ctx) => {
+      if (value === null || value === "") return null
 
-    const url = validateWebsiteUrl(value)
-    if (url) return url
+      const url = validateWebsiteUrl(value)
+      if (url) return url
 
-    // `bare`: the message is a full sentence, shown without the field name.
-    ctx.addIssue({ code: "custom", message, params: { bare: true } })
-    return z.NEVER
-  })
+      // `bare`: the message is a full sentence, shown without the field name.
+      ctx.addIssue({ code: "custom", message, params: { bare: true } })
+      return z.NEVER
+    })
 
 const clamped = (fallback: number, min: number, max: number) =>
   z

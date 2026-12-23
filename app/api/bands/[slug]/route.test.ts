@@ -50,7 +50,7 @@ describe("PUT /api/bands/[slug] input", () => {
   })
 
   test("answers like an unknown band for an over-long slug", async () => {
-    const res = await put({ name: "Tool" }, "a".repeat(251))
+    const res = await put({ name: "Tool" }, "a".repeat(401))
     expect(res.status).toBe(404)
     expect(updateBand).not.toHaveBeenCalled()
   })

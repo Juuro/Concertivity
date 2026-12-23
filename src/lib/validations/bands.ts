@@ -1,5 +1,9 @@
 import { z } from "zod"
-import { httpUrlSchema, textSchema } from "./fields"
+import {
+  httpUrlSchema,
+  MAX_SLUG_LENGTH,
+  textSchema,
+} from "@/lib/validations/fields"
 
 export const WEBSITE_URL_MESSAGE =
   "Invalid website URL. Must be a valid http:// or https:// URL."
@@ -13,7 +17,10 @@ const nameSchema = textSchema.trim().min(1).max(200)
 export const createBandSchema = z.object({
   name: nameSchema,
   // Empty means "generate one", like an absent slug.
-  slug: textSchema.regex(/^$|^[a-z0-9]+(-[a-z0-9]+)*$/).nullish(),
+  slug: textSchema
+    .max(MAX_SLUG_LENGTH)
+    .regex(/^$|^[a-z0-9]+(-[a-z0-9]+)*$/)
+    .nullish(),
   websiteUrl: httpUrlSchema(WEBSITE_URL_MESSAGE).optional(),
   lastfmUrl: httpUrlSchema(LASTFM_URL_MESSAGE).optional(),
   genres: z.array(textSchema.trim().min(1).max(50)).max(20).nullish(),

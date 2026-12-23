@@ -18,7 +18,8 @@ No schema change and no migration. Stored values are not cleaned up.
 | Ban reason | text, shortened to 500; empty or null means none |
 | Ban expiry | absent, null, or future ISO date-time |
 | Record id | 1 to 64 |
-| Slug in path | 1 to 250 |
+| Slug in path or filter | 1 to 400 |
+| Band link | at most 2048 |
 | Free-text filter or name check | at most 200 |
 
 Every text value also refuses the null character (`\u0000`).

@@ -140,8 +140,8 @@ An admin merges, enriches, geocodes or deletes records, and a user saves their p
 
 **Other values**
 
-- **FR-019**: Identifiers in the address MUST be non-empty texts of at most 64 characters, and short names in the address at most 250; a badly formed one is answered like an unknown record.
-- **FR-020**: Free-text filters and lookups (concert list band and city filters, admin activity filters, band and festival name checks) MUST be at most 200 characters; longer values are refused.
+- **FR-019**: Identifiers in the address MUST be non-empty texts of at most 64 characters, and short names in the address or in a filter at most 400; a badly formed one is answered like an unknown record, or refused in a filter.
+- **FR-020**: Free-text filters and lookups (concert list city filter, admin activity filters, band and festival name checks) MUST be at most 200 characters; longer values are refused.
 - **FR-022**: Text containing a null character MUST be refused (a badly formed path value is answered like an unknown record).
 
 ## Success Criteria *(mandatory)*

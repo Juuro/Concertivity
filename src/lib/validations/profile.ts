@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { textSchema } from "./fields"
+import { textSchema } from "@/lib/validations/fields"
 
 export const MAX_USERNAME_LENGTH = 50
 

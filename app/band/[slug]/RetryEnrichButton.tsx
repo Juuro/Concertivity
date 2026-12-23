@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { useToast } from "@/components/Toast/Toast"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 import styles from "./page.module.scss"
 
 interface RetryEnrichButtonProps {
@@ -11,11 +13,22 @@ interface RetryEnrichButtonProps {
 export default function RetryEnrichButton({ slug }: RetryEnrichButtonProps) {
   const [loading, setLoading] = useState(false)
   const router = useRouter()
+  const { showToast } = useToast()
 
   async function handleRetry() {
     setLoading(true)
     try {
-      await fetch(`/api/bands/${slug}/enrich`)
+      const res = await fetch(`/api/bands/${slug}/enrich`)
+      if (!res.ok) {
+        const limited = rateLimitMessage(
+          res.status,
+          await res.json().catch(() => null)
+        )
+        if (limited) {
+          showToast({ message: limited, type: "error" })
+          return
+        }
+      }
       router.refresh()
     } finally {
       setLoading(false)

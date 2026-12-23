@@ -8,6 +8,9 @@ import { getSubscriptionExportData } from "@/lib/paddle/gdpr"
 import { makeSession } from "@/test-utils/paddle"
 import { GET } from "./route"
 
+vi.mock("@/lib/rate-limit", () => ({
+  enforceRateLimit: vi.fn(async () => null),
+}))
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }))

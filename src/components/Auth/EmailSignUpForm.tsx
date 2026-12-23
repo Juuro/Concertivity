@@ -4,6 +4,7 @@ import { useState } from "react"
 import { signUp } from "@/lib/auth-client"
 import Link from "next/link"
 import "./emailSignUpForm.scss"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 
 interface EmailSignUpFormProps {
   callbackUrl?: string
@@ -39,7 +40,11 @@ export default function EmailSignUpForm({
         callbackURL: callbackUrl,
       })
       if (result.error) {
-        setError(result.error.message || "Failed to create account")
+        setError(
+          rateLimitMessage(result.error.status, result.error) ||
+            result.error.message ||
+            "Failed to create account"
+        )
       } else {
         setVerificationSent(true)
       }

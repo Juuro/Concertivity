@@ -8,6 +8,7 @@ import { parseSupportingActIds } from "@/lib/concerts/transform"
 import { getSubscriptionExportData } from "@/lib/paddle/gdpr"
 import { redactWebhookPayload } from "@/lib/paddle/webhook-handler"
 import { getExportFilename } from "@/lib/export"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 const exportQuerySchema = z.object({
   format: z.enum(["json", "csv"]).default("json"),
@@ -21,6 +22,12 @@ export async function GET(request: NextRequest) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
 
   const { searchParams } = new URL(request.url)
   const queryResult = exportQuerySchema.safeParse({

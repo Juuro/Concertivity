@@ -46,4 +46,19 @@ describe("createRateLimiter", () => {
     // Existing keys still work.
     expect(limiter.check("a")).toBe(true)
   })
+
+  test("can drop the oldest key instead of refusing new ones", () => {
+    const limiter = createRateLimiter({
+      windowMs: 60_000,
+      max: 1,
+      maxEntries: 2,
+      evictOldestWhenFull: true,
+    })
+    expect(limiter.check("a")).toBe(true)
+    expect(limiter.check("b")).toBe(true)
+    expect(limiter.check("c")).toBe(true)
+    // "b" is still counted, "a" was dropped and starts over.
+    expect(limiter.check("b")).toBe(false)
+    expect(limiter.check("a")).toBe(true)
+  })
 })

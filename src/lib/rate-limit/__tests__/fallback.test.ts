@@ -58,4 +58,18 @@ describe("checkFallback", () => {
       false
     )
   })
+
+  test.each([
+    ["auth", true],
+    ["public-read", false],
+  ] as const)("a full %s map admits a new address: %s", (group, admitted) => {
+    resetFallbackForTests()
+    const limit = { max: 10, window: "60 s" } as const
+    for (let i = 0; i < 5000; i++) {
+      checkFallback(group, undefined, "ip", `address-${i}`, limit)
+    }
+    expect(
+      checkFallback(group, undefined, "ip", "newcomer", limit).allowed
+    ).toBe(admitted)
+  })
 })

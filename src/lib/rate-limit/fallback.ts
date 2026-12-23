@@ -8,7 +8,9 @@ import {
 /**
  * Per-instance fallback used when the shared store is off or unavailable.
  * One in-memory limiter per (group, scope, kind, limit); it rejects new keys
- * when full, so it never fails open. State is lost on restart by design.
+ * when full, so it never fails open. The `auth` group instead drops its oldest
+ * counter, so that many addresses cannot lock everyone else out of sign-in
+ * (spec 009). State is lost on restart by design.
  */
 const limiters = new Map<string, RateLimiter>()
 
@@ -29,7 +31,11 @@ export function checkFallback(
   const registryKey = `${group}:${scope ?? "-"}:${kind}:${limit.max}:${limit.window}`
   let limiter = limiters.get(registryKey)
   if (!limiter) {
-    limiter = createRateLimiter({ windowMs: seconds * 1000, max: limit.max })
+    limiter = createRateLimiter({
+      windowMs: seconds * 1000,
+      max: limit.max,
+      evictOldestWhenFull: group === "auth",
+    })
     limiters.set(registryKey, limiter)
   }
   return {

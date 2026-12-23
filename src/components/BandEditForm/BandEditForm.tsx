@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import "./bandEditForm.scss"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 
 interface BandEditFormProps {
   band: {
@@ -55,8 +56,12 @@ export default function BandEditForm({
           imageUrl: updated.imageUrl,
         })
       } else {
-        const data = await res.json()
-        setError(data.error || "Failed to update band")
+        const data = await res.json().catch(() => null)
+        setError(
+          rateLimitMessage(res.status, data) ||
+            data?.error ||
+            "Failed to update band"
+        )
       }
     } catch {
       setError("An unexpected error occurred")

@@ -5,6 +5,7 @@ import { authClient } from "@/lib/auth-client"
 import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import "./resetPasswordForm.scss"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 
 export default function ResetPasswordForm() {
   const searchParams = useSearchParams()
@@ -42,7 +43,11 @@ export default function ResetPasswordForm() {
         token,
       })
       if (result.error) {
-        setError(result.error.message || "Failed to reset password")
+        setError(
+          rateLimitMessage(result.error.status, result.error) ||
+            result.error.message ||
+            "Failed to reset password"
+        )
       } else {
         setSuccess(true)
       }

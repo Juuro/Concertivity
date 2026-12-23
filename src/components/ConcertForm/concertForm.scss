@@ -412,3 +412,9 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   }
 }
+
+.concert-form__band-error {
+  color: variables.$color-danger;
+  font-size: variables.$font-size-body-sm;
+  margin: variables.$space-2 0 0;
+}

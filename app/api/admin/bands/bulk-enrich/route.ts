@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { bulkEnrichSchema } from "@/lib/validations/adminWrites"
+import { parseBody } from "@/lib/validations/request"
 import { enrichBandData } from "@/lib/bands"
 import { after } from "next/server"
 
@@ -21,15 +23,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = await request.json()
-    const { bandIds, imageOnly = false } = body
-
-    if (!Array.isArray(bandIds) || bandIds.length === 0) {
-      return NextResponse.json(
-        { error: "bandIds must be a non-empty array" },
-        { status: 400 }
-      )
-    }
+    const parsed = await parseBody(request, bulkEnrichSchema)
+    if (!parsed.ok) return parsed.response
+    const { bandIds, imageOnly } = parsed.data
 
     // Limit the number of bands per request
     const limitedBandIds = bandIds.slice(0, MAX_BANDS_PER_REQUEST)

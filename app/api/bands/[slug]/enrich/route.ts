@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { slugParamSchema } from "@/lib/validations/fields"
 import { getArtistInfo } from "@/utils/lastfm"
 import { getArtistImageUrl, getArtistWebsiteUrl } from "@/utils/musicbrainz"
 import { validateWebsiteUrl } from "@/utils/validation"
@@ -27,6 +28,9 @@ export async function GET(
   if (limited) return limited
 
   const { slug } = await params
+  if (!slugParamSchema.safeParse(slug).success) {
+    return NextResponse.json({ error: "Band not found" }, { status: 404 })
+  }
 
   try {
     // Find the band

@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { pagingQuery } from "@/lib/validations/fields"
+import { parseQuery } from "@/lib/validations/request"
 import {
   deriveAuthProviderLabel,
   deriveUserAccountStatus,
@@ -252,8 +254,9 @@ export async function GET(request: NextRequest) {
   const filter = VALID_FILTERS.includes(filterParam as UserFilter)
     ? (filterParam as UserFilter)
     : "all"
-  const limit = Math.min(parseInt(searchParams.get("limit") || "50"), 100)
-  const offset = parseInt(searchParams.get("offset") || "0")
+  const paging = parseQuery(searchParams, pagingQuery(50, 100))
+  if (!paging.ok) return paging.response
+  const { limit, offset } = paging.data
 
   try {
     const [{ users, total }, counts] = await Promise.all([

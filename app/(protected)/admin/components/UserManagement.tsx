@@ -10,6 +10,7 @@ import {
   type AuthProviderLabel,
   type UserAccountStatus,
 } from "@/lib/user-account-status"
+import { toExpiryIso } from "@/utils/banExpiry"
 
 interface User {
   id: string
@@ -146,7 +147,7 @@ export default function UserManagement() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           reason: banReason || undefined,
-          expiresAt: banExpires || undefined,
+          expiresAt: toExpiryIso(banExpires),
         }),
       })
 

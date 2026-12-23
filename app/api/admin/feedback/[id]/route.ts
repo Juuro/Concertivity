@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { idSchema } from "@/lib/validations/fields"
 import { feedbackTriagePatchSchema } from "@/lib/feedback/triage-schema"
 
 interface RouteParams {
@@ -19,6 +20,9 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
   }
 
   const { id } = await params
+  if (!idSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 })
+  }
 
   try {
     const [feedback, owners] = await Promise.all([
@@ -60,6 +64,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   }
 
   const { id } = await params
+  if (!idSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 })
+  }
 
   let payload: unknown
   try {

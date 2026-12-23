@@ -519,3 +519,57 @@ describe("POST /api/concerts", () => {
     expect(Sentry.captureException).toHaveBeenCalledWith(boom)
   })
 })
+
+describe("GET /api/concerts query values", () => {
+  const get = (query: string) =>
+    GET(new NextRequest(`http://localhost/api/concerts?userOnly=true&${query}`))
+
+  beforeEach(() => {
+    helperGetSession.mockResolvedValue({ user: { id: "u1" } } as never)
+    paginated.mockReset()
+    paginated.mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+    } as never)
+  })
+
+  it.each([
+    "direction=sideways",
+    "year=20",
+    "year=abcd",
+    "cursor=",
+    `cursor=${"a".repeat(65)}`,
+    `bandSlug=${"a".repeat(201)}`,
+    `city=${"a".repeat(201)}`,
+    "city=a%00",
+    "username=a%00",
+    "userId=a%00",
+  ])("refuses %s", async (query) => {
+    expect((await get(query)).status).toBe(400)
+    expect(paginated).not.toHaveBeenCalled()
+  })
+
+  it("treats empty filters as absent", async () => {
+    expect((await get("direction=&year=&bandSlug=&city=")).status).toBe(200)
+    expect(paginated).toHaveBeenCalledWith(undefined, 20, "forward", {
+      userId: "u1",
+    })
+  })
+
+  it.each(["forward", "backward"])(
+    "accepts the %s scroll request",
+    async (direction) => {
+      const res = await get(
+        `cursor=clx1&limit=20&direction=${direction}&year=2024&city=Berlin&bandSlug=tool`
+      )
+      expect(res.status).toBe(200)
+      expect(paginated).toHaveBeenCalledWith("clx1", 20, direction, {
+        userId: "u1",
+        year: 2024,
+        city: "Berlin",
+        bandSlug: "tool",
+      })
+    }
+  )
+})

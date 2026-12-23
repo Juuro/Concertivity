@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { syncAppFeedbackGithubState } from "@/lib/github/sync-app-feedback-github"
 import { prisma } from "@/lib/prisma"
+import { idSchema } from "@/lib/validations/fields"
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -19,6 +20,9 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   }
 
   const { id } = await params
+  if (!idSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 })
+  }
 
   try {
     const result = await syncAppFeedbackGithubState(id, {

@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next"
 
-const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://concertivity.app"
+import { siteUrl } from "@/utils/seo"
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -23,11 +23,10 @@ export default function robots(): MetadataRoute.Robots {
           "/city/",
           "/year/",
           "/concerts/",
-          "/settings/",
+          "/settings",
           "/map",
           "/monitoring",
-          "/_next/",
-          "/admin/",
+          "/admin",
         ],
       },
     ],

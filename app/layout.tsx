@@ -3,10 +3,9 @@ import "../src/styles/layout.scss"
 import type { Metadata } from "next"
 import { Providers } from "./providers"
 import SessionAwareShell from "./SessionAwareShell"
+import { baseOpenGraph, siteUrl } from "@/utils/seo"
 
 export const dynamic = "force-dynamic"
-
-const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://concertivity.app"
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -18,20 +17,10 @@ export const metadata: Metadata = {
     "Track every concert you've ever attended. Discover your top bands, favourite cities, and most active years — all in one place.",
   authors: [{ name: "@juuro" }],
   manifest: "/manifest.webmanifest",
-  openGraph: {
-    type: "website",
-    siteName: "Concertivity",
-    locale: "en_US",
-    url: siteUrl,
-    title: "Concertivity",
-    description:
-      "Track every concert you've ever attended. Discover your top bands, favourite cities, and most active years — all in one place.",
-  },
+  // No title, description or url here: each page's preview describes itself.
+  openGraph: baseOpenGraph,
   twitter: {
     card: "summary",
-    title: "Concertivity",
-    description:
-      "Track every concert you've ever attended. Discover your top bands, favourite cities, and most active years — all in one place.",
   },
 }
 

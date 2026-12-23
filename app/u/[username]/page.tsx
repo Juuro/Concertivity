@@ -15,6 +15,8 @@ import StatCard from "@/components/StatCard/StatCard"
 import ConcertCount from "@/components/ConcertCount/concertCount"
 import MapClient from "@/components/MapClient"
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/utils/featureFlags"
+import { isBanActive } from "@/lib/ban"
+import { baseOpenGraph, siteUrl } from "@/utils/seo"
 import "./profile.scss"
 import Image from "next/image"
 
@@ -24,14 +26,20 @@ export async function generateMetadata({
   params: Promise<{ username: string }>
 }) {
   const { username } = await params
-  const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://concertivity.app"
 
   const user = await prisma.user.findUnique({
     where: { username },
-    select: { name: true, username: true, isPublic: true, image: true },
+    select: {
+      name: true,
+      username: true,
+      isPublic: true,
+      image: true,
+      banned: true,
+      banExpires: true,
+    },
   })
 
-  if (!user || !user.isPublic) {
+  if (!user || !user.isPublic || isBanActive(user)) {
     return { title: "Profile Not Found" }
   }
 
@@ -45,6 +53,7 @@ export async function generateMetadata({
     robots: { index: false },
     alternates: { canonical: profileUrl },
     openGraph: {
+      ...baseOpenGraph,
       title: `${displayName}'s Concert History`,
       description: `Explore ${displayName}'s live music journey on Concertivity — every concert, band, and city tracked.`,
       url: profileUrl,
@@ -77,13 +86,15 @@ export default async function PublicProfilePage({
       username: true,
       image: true,
       isPublic: true,
+      banned: true,
+      banExpires: true,
       hideLocationPublic: true,
       hideCostPublic: true,
       currency: true,
     },
   })
 
-  if (!user || !user.isPublic) {
+  if (!user || !user.isPublic || isBanActive(user)) {
     notFound()
   }
 
@@ -154,7 +165,6 @@ export default async function PublicProfilePage({
       : null,
   }))
 
-  const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://concertivity.app"
   const profileUrl = `${siteUrl}/u/${user.username}`
   const displayName = user.name || user.username
   const nonce = (await headers()).get("x-nonce") ?? undefined

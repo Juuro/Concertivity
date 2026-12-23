@@ -21,9 +21,8 @@ import { isTrialOfferConfigured } from "@/lib/paddle/config"
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/utils/featureFlags"
 import { headers } from "next/headers"
 import type { Metadata } from "next"
+import { baseOpenGraph, siteUrl } from "@/utils/seo"
 import "./home.scss"
-
-const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://concertivity.app"
 
 export const metadata: Metadata = {
   title: "Concertivity — Track Your Concert History",
@@ -33,11 +32,11 @@ export const metadata: Metadata = {
     canonical: siteUrl,
   },
   openGraph: {
+    ...baseOpenGraph,
     title: "Concertivity — Track Your Concert History",
     description:
       "Never forget a show. Log every concert, discover your patterns, and share your musical journey with Concertivity.",
     url: siteUrl,
-    type: "website",
   },
 }
 
@@ -182,14 +181,6 @@ async function LandingPage() {
     url: siteUrl,
     description:
       "Track every concert you've ever attended. Discover your top bands, favourite cities, and most active years.",
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: `${siteUrl}/u/{username}`,
-      },
-      "query-input": "required name=username",
-    },
   }
 
   const webAppJsonLd = {

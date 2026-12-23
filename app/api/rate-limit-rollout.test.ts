@@ -158,6 +158,12 @@ const CASES: Case[] = [
     call: () => concerts.POST(request("/api/concerts", "POST", concert)),
   },
   {
+    name: "GET concerts/[id]",
+    group: "mutation",
+    byUser: true,
+    call: () => concertById.GET(request("/api/concerts/c1"), id),
+  },
+  {
     name: "PUT concerts/[id]",
     group: "mutation",
     byUser: true,

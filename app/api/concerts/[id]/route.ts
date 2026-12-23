@@ -14,15 +14,23 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params
-
-  // Optionally include user's attendance data if authenticated
   const session = await auth.api.getSession({
     headers: await headers(),
   })
-  const userId = session?.user?.id
 
-  const concert = await getConcertById(id, userId)
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
+
+  const { id } = await params
+
+  const concert = await getConcertById(id, session.user.id)
 
   if (!concert) {
     return NextResponse.json({ error: "Concert not found" }, { status: 404 })

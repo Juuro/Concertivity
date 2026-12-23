@@ -89,7 +89,7 @@ Creating, editing and deleting bands and concerts, profile updates, account dele
   |---|---|
   | external-cost | `GET /api/bands/search`, `GET /api/bands/[slug]/enrich` |
   | public-read | `GET /api/festivals/search`, `GET /api/concerts`, `GET /api/bands/validate`, `GET /api/festivals/validate` |
-  | mutation | `POST /api/bands`, `PUT /api/bands/[slug]`, `DELETE /api/bands/orphans`, `POST /api/concerts`, `PUT` and `DELETE /api/concerts/[id]`, `PUT /api/user/profile`, `DELETE /api/user/account`, `GET /api/user/export` |
+  | mutation | `POST /api/bands`, `PUT /api/bands/[slug]`, `DELETE /api/bands/orphans`, `POST /api/concerts`, `GET`, `PUT` and `DELETE /api/concerts/[id]`, `PUT /api/user/profile`, `DELETE /api/user/account`, `GET /api/user/export` |
   | auth | sign-in, sign-up, verification e-mail resend, password reset request, password reset submit |
 
 - **FR-002**: Group limits, windows and key policy MUST be those already defined by feature 008; this feature MUST NOT change them. Two exceptions: password reset request and verification e-mail resend are limited to 3 per minute per address, and band search has its own allowance of 60 per minute per account (anonymous callers: 30 per minute per address).

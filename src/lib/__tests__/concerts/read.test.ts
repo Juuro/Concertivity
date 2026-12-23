@@ -42,7 +42,22 @@ describe("read.ts dedicated coverage", () => {
 
     const result = await getConcertById("c1", "u1")
     expect(result?.id).toBe("c1")
-    expect(result?.attendance?.userId).toBe("u1")
+    expect(result?.attendance).toMatchObject({ userId: "u1", cost: "20" })
+  })
+
+  test("getConcertById only finds a concert the user attended", async () => {
+    vi.mocked(prisma.concert.findUnique).mockResolvedValueOnce(null)
+
+    expect(await getConcertById("c1", "u2")).toBeNull()
+    expect(prisma.concert.findUnique).toHaveBeenCalledTimes(1)
+    expect(prisma.concert.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "c1", attendees: { some: { userId: "u2" } } },
+        include: expect.objectContaining({
+          attendees: { where: { userId: "u2" }, take: 1 },
+        }),
+      })
+    )
   })
 
   test("getEffectiveBandsForForm uses legacy fallback when attendance exists but parse returns null", async () => {

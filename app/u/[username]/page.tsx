@@ -175,7 +175,10 @@ export default async function PublicProfilePage({
       <script
         type="application/ld+json"
         nonce={nonce}
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(profileJsonLd) }}
+        dangerouslySetInnerHTML={{
+          // Escape "<" so user-controlled values cannot close the script tag
+          __html: JSON.stringify(profileJsonLd).replace(/</g, "\\u003c"),
+        }}
       />
       <Header siteTitle="Concertivity" />
       <main className="container">

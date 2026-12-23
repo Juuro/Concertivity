@@ -222,6 +222,35 @@ describe("ConcertCard", () => {
     vi.useRealTimers()
   })
 
+  it("test_ConcertCard_when_date_withheld_renders_as_upcoming_without_date", () => {
+    const withheld: TransformedConcert = {
+      ...mockConcert,
+      date: "",
+      attendeeCount: 3,
+    }
+
+    const { container } = render(
+      <ConcertCard concert={withheld} hideLocation />
+    )
+
+    expect(screen.queryByText(/invalid date/i)).not.toBeInTheDocument()
+    expect(screen.getByText("3 going")).toBeInTheDocument()
+    expect(container.querySelector(".concert-card")).toHaveClass("future")
+  })
+
+  it("test_ConcertCard_when_festival_name_withheld_renders_fallback_heading", () => {
+    render(
+      <ConcertCard
+        concert={{ ...mockConcert, isFestival: true, festival: null }}
+        hideLocation
+      />
+    )
+
+    expect(
+      screen.getByRole("heading", { name: "Festival" })
+    ).toBeInTheDocument()
+  })
+
   it("test_ConcertCard_when_attendee_count_above_one_renders_attendee_badge", () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date("2026-01-01T12:00:00.000Z"))

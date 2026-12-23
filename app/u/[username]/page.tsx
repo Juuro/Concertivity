@@ -2,6 +2,7 @@ import { notFound } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getConcertsPaginated } from "@/lib/concerts/pagination"
 import { getUserConcerts } from "@/lib/concerts/read"
+import { applyPublicProfilePrivacy } from "@/lib/concerts/public-privacy"
 import {
   getUserConcertStatistics,
   getUserConcertCounts,
@@ -80,6 +81,11 @@ export default async function PublicProfilePage({
     false
   )
 
+  // Everything handed to a client component ends up in the page source, so
+  // strip private data here. Hiding it in the UI is not enough.
+  const privacy = { hideLocation, hideCost }
+  const initialConcerts = applyPublicProfilePrivacy(initialData.items, privacy)
+
   // Calculate statistics using separate count/aggregation queries
   const [
     uniqueBands,
@@ -116,7 +122,10 @@ export default async function PublicProfilePage({
     uniqueYearsData.map((c) => new Date(c.date).getFullYear())
   )
 
-  const concertsForMap = allUserConcerts.map((c) => ({
+  const concertsForMap = applyPublicProfilePrivacy(
+    allUserConcerts,
+    privacy
+  ).map((c) => ({
     ...c,
     bands: c.bands.map((b) => ({
       id: b.id,
@@ -191,7 +200,7 @@ export default async function PublicProfilePage({
             <div className="public-profile__concerts">
               <h2 className="public-profile__section-title">Concert History</h2>
               <ConcertListInfinite
-                initialConcerts={initialData.items}
+                initialConcerts={initialConcerts}
                 initialNextCursor={initialData.nextCursor}
                 initialHasMore={initialData.hasMore}
                 initialHasPrevious={initialData.hasPrevious}

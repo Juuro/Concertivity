@@ -268,11 +268,39 @@ describe("/api/concerts/[id]", () => {
   const remove = () =>
     concertById.DELETE(request("/api/concerts/c1", "DELETE"), idParams)
 
-  test("reads a concert", async () => {
-    mocks.getConcertById.mockResolvedValue({ id: "c1" })
-    expect((await get()).status).toBe(200)
+  test("does not look a concert up without a session", async () => {
+    mocks.session.mockResolvedValue(null)
+    const res = await get()
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual({ error: "Unauthorized" })
+    expect(mocks.getConcertById).not.toHaveBeenCalled()
+  })
+
+  test("returns the caller's concert", async () => {
+    const concert = { id: "c1", attendance: { userId: "u1" } }
+    mocks.getConcertById.mockResolvedValue(concert)
+    const res = await get()
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(concert)
+    expect(mocks.getConcertById).toHaveBeenCalledWith("c1", "u1")
+  })
+
+  test("answers 404 when the caller has no such concert", async () => {
     mocks.getConcertById.mockResolvedValue(null)
-    expect((await get()).status).toBe(404)
+    const res = await get()
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: "Concert not found" })
+  })
+
+  test("does not look up an invalid id", async () => {
+    for (const id of ["", "a".repeat(65)]) {
+      const res = await concertById.GET(request("/api/concerts/x"), {
+        params: Promise.resolve({ id }),
+      })
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: "Concert not found" })
+    }
+    expect(mocks.getConcertById).not.toHaveBeenCalled()
   })
 
   test("needs a session to change one", async () => {

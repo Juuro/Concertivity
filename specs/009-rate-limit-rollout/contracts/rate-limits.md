@@ -15,7 +15,7 @@ Group defaults (feature 008): `external-cost` 20 per user / 30 per address, `pub
 | `GET /api/concerts`, `GET /api/festivals/search` | `public-read` | IP |
 | `GET /api/bands/validate`, `GET /api/festivals/validate` (session required) | `public-read` | IP |
 | `POST /api/bands`, `PUT /api/bands/[slug]`, `DELETE /api/bands/orphans` | `mutation` | user |
-| `POST /api/concerts`, `PUT`/`DELETE /api/concerts/[id]` | `mutation` | user |
+| `POST /api/concerts`, `GET`/`PUT`/`DELETE /api/concerts/[id]` | `mutation` | user |
 | `PUT /api/user/profile`, `DELETE /api/user/account`, `GET /api/user/export` | `mutation` | user |
 
 Session-only routes answer `401` before anything is counted.

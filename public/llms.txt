@@ -11,11 +11,18 @@
 
 Signing up is free.
 
+## Guides
+
+- [How to track concerts you have attended](https://concertivity.app/guides/track-concerts)
+- [How to rebuild your concert history](https://concertivity.app/guides/rebuild-concert-history)
+- [How to see your concert statistics](https://concertivity.app/guides/concert-statistics)
+- [How to share your concert history](https://concertivity.app/guides/share-concert-history)
+
 ## Public pages
 
 - [Home](https://concertivity.app/): product overview
 - [Pricing](https://concertivity.app/pricing): plans
-- [Sitemap](https://concertivity.app/sitemap.xml): product and legal pages
+- [Sitemap](https://concertivity.app/sitemap.xml): product, guide and legal pages
 - [Privacy policy](https://concertivity.app/privacy)
 - [Terms and conditions](https://concertivity.app/terms)
 - [Right of withdrawal](https://concertivity.app/revocation)

@@ -1,0 +1,73 @@
+@use "../../../src/styles/variables.scss";
+@use "../../../src/styles/cards.scss" as cards;
+
+.page {
+  color: variables.$color-text;
+  font-family: variables.$font-family-heading;
+  font-size: variables.$font-size-body;
+  line-height: variables.$line-height-body;
+  // The global `main` rule sets a fixed width, so both limits are needed.
+  max-width: variables.$layout-content-max;
+  padding: variables.$space-8 variables.$space-4 variables.$space-12;
+  box-sizing: border-box;
+  width: 100%;
+
+  p {
+    margin: 0 0 variables.$space-4;
+  }
+}
+
+.title {
+  font-size: variables.$font-size-title-1;
+  line-height: variables.$line-height-title-1;
+  margin: 0 0 variables.$space-4;
+}
+
+.answer {
+  color: variables.$color-text-secondary;
+}
+
+.heading {
+  font-size: variables.$font-size-title-2;
+  line-height: variables.$line-height-title-2;
+  margin: variables.$space-8 0 variables.$space-3;
+}
+
+.cta {
+  background: variables.$color-accent;
+  border-radius: variables.$radius-md;
+  color: variables.$color-text-on-accent;
+  display: inline-block;
+  line-height: variables.$size-control-md;
+  min-height: variables.$size-control-md;
+  padding: 0 variables.$space-6;
+  text-decoration: none;
+
+  &:hover {
+    background: variables.$color-accent-hover;
+    color: variables.$color-text-on-accent;
+  }
+
+  &:focus-visible {
+    outline: 2px solid variables.$color-focus-ring;
+    outline-offset: 2px;
+  }
+}
+
+.more {
+  ul {
+    display: grid;
+    gap: variables.$space-4;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  li {
+    display: grid;
+  }
+}
+
+.card {
+  @include cards.link-card;
+}

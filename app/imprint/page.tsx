@@ -1,11 +1,13 @@
 import React from "react"
 import Layout from "@/components/layout-client"
 import type { Metadata } from "next"
+import { siteUrl } from "@/utils/seo"
 import styles from "./imprint.module.scss"
 
 export const metadata: Metadata = {
   title: "Imprint",
   description: "Legal imprint and provider identification for Concertivity.",
+  alternates: { canonical: `${siteUrl}/imprint` },
 }
 
 export default function ImprintPage() {

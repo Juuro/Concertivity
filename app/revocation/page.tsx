@@ -1,12 +1,14 @@
 import React from "react"
 import Layout from "@/components/layout-client"
 import type { Metadata } from "next"
+import { siteUrl } from "@/utils/seo"
 import styles from "./revocation.module.scss"
 
 export const metadata: Metadata = {
   title: "Right of Withdrawal (Revocation)",
   description:
     "Withdrawal instruction and right of withdrawal for Concertivity.",
+  alternates: { canonical: `${siteUrl}/revocation` },
 }
 
 export default function RevocationPage() {

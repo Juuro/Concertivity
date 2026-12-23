@@ -58,10 +58,12 @@ export async function generateMetadata({
       description: `Explore ${displayName}'s live music journey on Concertivity — every concert, band, and city tracked.`,
       url: profileUrl,
       type: "profile",
-      images: user.image ? [{ url: user.image }] : [],
+      // Without an avatar the default image from baseOpenGraph applies.
+      ...(user.image && { images: [{ url: user.image }] }),
     },
     twitter: {
-      card: "summary",
+      // The wide default image would be cropped by the square summary card.
+      card: user.image ? "summary" : "summary_large_image",
       title: `${displayName}'s concert history`,
       description: `Explore ${displayName}'s live music journey on Concertivity.`,
     },

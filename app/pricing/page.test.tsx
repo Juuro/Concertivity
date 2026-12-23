@@ -5,6 +5,7 @@ import { isTrialOfferConfigured } from "@/lib/paddle/config"
 import { getPricingBillingHint } from "@/lib/paddle/entitlement"
 import { getPlanPriceLabels } from "@/lib/paddle/price-previews"
 import { getLocalTrialEligibility } from "@/lib/paddle/trial"
+import { PRICING_FAQ } from "@/components/pricing/pricingContent"
 import { makeSession } from "@/test-utils/paddle"
 import PricingPage from "./page"
 
@@ -45,11 +46,26 @@ type ViewProps = {
 
 // The page is an async server component returning a React element tree; the
 // props of the PricingView element are what the browser receives.
-async function viewProps(): Promise<ViewProps> {
-  const tree = (await PricingPage()) as {
-    props: { children: { props: { children: { props: ViewProps } } } }
+type PageTree = {
+  props: {
+    children: {
+      props: {
+        children: [
+          { props: { dangerouslySetInnerHTML: { __html: string } } },
+          { props: ViewProps },
+        ]
+      }
+    }
   }
-  return tree.props.children.props.children.props
+}
+
+async function pageChildren() {
+  const tree = (await PricingPage()) as unknown as PageTree
+  return tree.props.children.props.children
+}
+
+async function viewProps(): Promise<ViewProps> {
+  return (await pageChildren())[1].props
 }
 
 beforeEach(() => {
@@ -145,5 +161,23 @@ describe("PricingPage other props", () => {
     expect(props.billing).toBeNull()
     expect(props.priceLabels).toEqual({})
     expect(props.paywallEnabled).toBe(true)
+  })
+})
+
+describe("PricingPage structured data", () => {
+  it("marks up exactly the visible questions", async () => {
+    const json = (await pageChildren())[0].props.dangerouslySetInnerHTML.__html
+    expect(json).not.toContain("<")
+
+    const data = JSON.parse(json)
+    expect(data["@type"]).toBe("FAQPage")
+    expect(
+      data.mainEntity.map(
+        (q: { name: string; acceptedAnswer: { text: string } }) => ({
+          question: q.name,
+          answer: q.acceptedAnswer.text,
+        })
+      )
+    ).toEqual(PRICING_FAQ)
   })
 })

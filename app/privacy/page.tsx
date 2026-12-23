@@ -1,12 +1,14 @@
 import React from "react"
 import Layout from "@/components/layout-client"
 import type { Metadata } from "next"
+import { siteUrl } from "@/utils/seo"
 import styles from "./privacy.module.scss"
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
     "Privacy policy and data protection information for Concertivity, in accordance with GDPR and DSGVO.",
+  alternates: { canonical: `${siteUrl}/privacy` },
 }
 
 export default function PrivacyPage() {

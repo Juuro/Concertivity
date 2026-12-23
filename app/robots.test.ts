@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { GUIDES } from "@/content/guides"
 import robots from "./robots"
 
 describe("robots", () => {
@@ -20,5 +21,17 @@ describe("robots", () => {
     expect(ai?.disallow).toEqual(
       expect.arrayContaining([general?.disallow].flat())
     )
+  })
+
+  it("keeps the guides open to every crawler", () => {
+    const paths = [
+      "/guides/track-concerts",
+      ...GUIDES.map((guide) => `/guides/${guide.slug}`),
+    ]
+    for (const rule of [general, ai]) {
+      for (const blocked of [rule?.disallow ?? []].flat()) {
+        expect(paths.filter((path) => path.startsWith(blocked))).toEqual([])
+      }
+    }
   })
 })

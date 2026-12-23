@@ -62,6 +62,7 @@ out/
 build
 public/*
 !public/llms.txt
+!public/og-default.png
 .cache
 
 # Claude Code (local/user machine config)

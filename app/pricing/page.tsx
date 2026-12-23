@@ -7,6 +7,7 @@ import { getPricingBillingHint } from "@/lib/paddle/entitlement"
 import { getLocalTrialEligibility } from "@/lib/paddle/trial"
 import { getPlanPriceLabels } from "@/lib/paddle/price-previews"
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/utils/featureFlags"
+import { PRICING_FAQ } from "@/components/pricing/pricingContent"
 import { PricingView } from "./PricingView"
 import "./pricing.scss"
 
@@ -57,9 +58,25 @@ export default async function PricingPage() {
     }
   }
 
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: PRICING_FAQ.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: { "@type": "Answer", text: item.answer },
+    })),
+  }
+
   return (
     <Layout>
       <main className="pricing-page">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(faqJsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
         <PricingView
           localeDe={localeDe}
           paywallEnabled={paywallEnabled}

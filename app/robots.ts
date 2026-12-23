@@ -35,6 +35,10 @@ const aiCrawlers = [
   "PerplexityBot",
   "Bytespider",
   "meta-externalagent",
+  "Amazonbot",
+  "Diffbot",
+  "cohere-ai",
+  "anthropic-ai",
 ]
 
 export default function robots(): MetadataRoute.Robots {

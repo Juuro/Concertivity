@@ -137,7 +137,7 @@ describe("public profile visibility", () => {
 
     const metadata = await generateMetadata({ params })
 
-    expect(metadata.title).toBe("Alice's Concerts")
+    expect(metadata.title).toBe("Alice's concert history")
   })
 
   it("returns not found for a non-public user", async () => {
@@ -190,7 +190,7 @@ describe("public profile sections", () => {
     })
     const sent = await render()
 
-    expect(metadata.title).toBe("alice's Concerts")
+    expect(metadata.title).toBe("alice's concert history")
     expect(sent).toContain("public-profile__empty")
     expect(sent).not.toContain('"initialConcerts"')
 

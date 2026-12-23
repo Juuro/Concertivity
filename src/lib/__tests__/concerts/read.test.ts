@@ -7,7 +7,7 @@ describe("read.ts dedicated coverage", () => {
     vi.clearAllMocks()
   })
 
-  test("getConcertById returns transformed concert and handles optional user attendance", async () => {
+  test("getConcertById returns the concert with the caller's attendance", async () => {
     vi.mocked(prisma.concert.findUnique).mockResolvedValueOnce({
       id: "c1",
       date: new Date("2024-05-01T00:00:00.000Z"),

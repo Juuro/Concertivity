@@ -31,11 +31,11 @@ export async function GET(
   })
   if (limited) return limited
 
-  const id = concertIdSchema.safeParse((await params).id)
+  const parsedId = concertIdSchema.safeParse((await params).id)
 
   // An invalid id answers like an unknown one.
-  const concert = id.success
-    ? await getConcertById(id.data, session.user.id)
+  const concert = parsedId.success
+    ? await getConcertById(parsedId.data, session.user.id)
     : null
 
   if (!concert) {

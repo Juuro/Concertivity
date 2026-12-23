@@ -9,6 +9,6 @@
 ## Rate limit
 
 - **Decision**: group `mutation`, keyed by user, as in issue #381.
-- **Rationale**: `public-read` counts by IP address only. `GET /api/user/export` already does this.
+- **Rationale**: `GET /api/user/export` already uses `mutation` keyed by user. The `public-read` group does not fit, because it counts by IP address only.
 - **Consequence**: reads share the 60 per minute budget with saves and deletes.
 - **Alternatives**: a scoped limit of its own (not asked for; no caller needs it).

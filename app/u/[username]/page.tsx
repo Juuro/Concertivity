@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation"
-import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
 import { getConcertsPaginated } from "@/lib/concerts/pagination"
 import { getUserConcerts } from "@/lib/concerts/read"
@@ -47,14 +46,14 @@ export async function generateMetadata({
   const profileUrl = `${siteUrl}/u/${user.username}`
 
   return {
-    title: `${displayName}'s Concert History`,
+    title: `${displayName}'s concert history`,
     description: `Explore ${displayName}'s live music journey on Concertivity — every concert, band, and city tracked.`,
     // Shareable by link, but kept out of search results.
     robots: { index: false },
     alternates: { canonical: profileUrl },
     openGraph: {
       ...baseOpenGraph,
-      title: `${displayName}'s Concert History`,
+      title: `${displayName}'s concert history`,
       description: `Explore ${displayName}'s live music journey on Concertivity — every concert, band, and city tracked.`,
       url: profileUrl,
       type: "profile",
@@ -62,7 +61,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary",
-      title: `${displayName}'s Concert History`,
+      title: `${displayName}'s concert history`,
       description: `Explore ${displayName}'s live music journey on Concertivity.`,
     },
   }
@@ -167,7 +166,6 @@ export default async function PublicProfilePage({
 
   const profileUrl = `${siteUrl}/u/${user.username}`
   const displayName = user.name || user.username
-  const nonce = (await headers()).get("x-nonce") ?? undefined
 
   const profileJsonLd = {
     "@context": "https://schema.org",
@@ -186,7 +184,6 @@ export default async function PublicProfilePage({
     <>
       <script
         type="application/ld+json"
-        nonce={nonce}
         dangerouslySetInnerHTML={{
           // Escape "<" so user-controlled values cannot close the script tag
           __html: JSON.stringify(profileJsonLd).replace(/</g, "\\u003c"),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { normalizeSiteUrl } from "../seo"
+import { normalizeSiteUrl } from "@/utils/seo"
 
 describe("normalizeSiteUrl", () => {
   it.each([

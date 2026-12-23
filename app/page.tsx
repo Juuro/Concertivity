@@ -25,7 +25,7 @@ import { baseOpenGraph, siteUrl } from "@/utils/seo"
 import "./home.scss"
 
 export const metadata: Metadata = {
-  title: "Concertivity — Track Your Concert History",
+  title: "Concertivity — Track your concert history",
   description:
     "Never forget a show. Log every concert, discover your patterns, and share your musical journey with Concertivity.",
   alternates: {
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     ...baseOpenGraph,
-    title: "Concertivity — Track Your Concert History",
+    title: "Concertivity — Track your concert history",
     description:
       "Never forget a show. Log every concert, discover your patterns, and share your musical journey with Concertivity.",
     url: siteUrl,
@@ -167,12 +167,8 @@ async function LoggedInHome({
 }
 
 async function LandingPage() {
-  const [stats, headersList] = await Promise.all([
-    getGlobalAppStats(),
-    headers(),
-  ])
+  const stats = await getGlobalAppStats()
   const paywallEnabled = isFeatureEnabled(FEATURE_FLAGS.ENABLE_PAYWALL, false)
-  const nonce = headersList.get("x-nonce") ?? undefined
 
   const websiteJsonLd = {
     "@context": "https://schema.org",
@@ -204,12 +200,10 @@ async function LandingPage() {
       <main className="home-landing">
         <script
           type="application/ld+json"
-          nonce={nonce}
           dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
         />
         <script
           type="application/ld+json"
-          nonce={nonce}
           dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppJsonLd) }}
         />
         <div className="container">

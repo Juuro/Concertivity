@@ -55,9 +55,7 @@ export function parseQuery<S extends z.ZodType>(
   searchParams: URLSearchParams,
   schema: S
 ): ParseResult<z.output<S>> {
-  const values: Record<string, string> = {}
-  for (const [key, value] of searchParams) {
-    if (!(key in values)) values[key] = value
-  }
+  // Reversed, so the first value is written last and wins.
+  const values = Object.fromEntries([...searchParams].reverse())
   return check(values, schema)
 }

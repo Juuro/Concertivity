@@ -49,6 +49,7 @@ describe("DELETE /api/admin/festivals/orphans input", () => {
     ["a text instead of a list", { festivalIds: "f1" }],
     ["a number in the list", { festivalIds: [1] }],
     ["an over-long id", { festivalIds: [longId] }],
+    ["more than 100 ids", { festivalIds: Array(101).fill("f1") }],
   ])("refuses %s and deletes nothing", async (_label, body) => {
     expect((await remove(body)).status).toBe(400)
     expect(db.festival.findMany).not.toHaveBeenCalled()

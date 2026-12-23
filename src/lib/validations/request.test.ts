@@ -48,6 +48,17 @@ describe("parseQuery", () => {
     expect(result).toEqual({ ok: true, data: { name: "a" } })
   })
 
+  test("keeps keys that every object already has", () => {
+    const result = parseQuery(
+      new URLSearchParams("toString=a&constructor=b"),
+      z.object({ toString: z.string(), constructor: z.string() })
+    )
+    expect(result).toEqual({
+      ok: true,
+      data: { toString: "a", constructor: "b" },
+    })
+  })
+
   test("answers 400 for a bad value", () => {
     const result = parseQuery(new URLSearchParams("name=abcd"), schema)
     expect(result.ok).toBe(false)

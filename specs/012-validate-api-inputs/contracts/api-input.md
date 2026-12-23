@@ -10,6 +10,8 @@
 
 ## Writes
 
+Every id list holds 1 to 100 ids.
+
 | Route | Input |
 |-------|-------|
 | `POST /api/bands` | `name` required; `slug`, `websiteUrl`, `lastfmUrl`, `genres`, `bio` optional or null |

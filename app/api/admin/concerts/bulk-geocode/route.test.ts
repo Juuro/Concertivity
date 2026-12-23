@@ -53,6 +53,7 @@ describe("POST /api/admin/concerts/bulk-geocode input", () => {
     ["an empty list", { concertIds: [] }],
     ["a number in the list", { concertIds: [1] }],
     ["an over-long id", { concertIds: [longId] }],
+    ["more than 100 ids", { concertIds: Array(101).fill("c1") }],
   ])("refuses %s", async (_label, body) => {
     expect((await geocode(body)).status).toBe(400)
     expect(db.concert.findMany).not.toHaveBeenCalled()

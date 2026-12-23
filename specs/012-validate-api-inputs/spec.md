@@ -133,7 +133,7 @@ An admin merges, enriches, geocodes or deletes records, and a user saves their p
 
 **Admin tools**
 
-- **FR-016**: Record identifiers sent to band merge, bulk enrichment, bulk geocoding and festival deletion MUST be non-empty texts of at most 64 characters, in a list where a list is expected. Existing per-request maximums stay.
+- **FR-016**: Record identifiers sent to band merge, bulk enrichment, bulk geocoding and festival deletion MUST be non-empty texts of at most 64 characters, in a list where a list is expected. A list holds at most 100. Existing per-request maximums stay.
 - **FR-017**: Yes/no options (image only, forced deletion, trial run) MUST be true or false; other values are refused.
 - **FR-018**: The duplicate-match threshold MUST be a number from 0 to 1; a missing or unreadable value uses the default, and a number outside 0 to 1 is refused.
 - **FR-021**: Orphaned-festival deletion MUST require a non-empty list of festivals. A missing or unreadable body and an empty or malformed list are refused; no request deletes all of them.

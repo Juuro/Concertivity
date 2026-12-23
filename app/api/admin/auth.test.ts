@@ -39,6 +39,14 @@ vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ auth: {}, getSession: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
+vi.mock("@/lib/bands", () => ({ enrichBandData: vi.fn() }))
+vi.mock("@/lib/github/feedback-issues", () => ({
+  createFeedbackIssue: vi.fn(),
+}))
+vi.mock("@/lib/github/project-v2", () => ({ linkIssueToProjectV2: vi.fn() }))
+vi.mock("@/lib/github/sync-app-feedback-github", () => ({
+  syncAppFeedbackGithubState: vi.fn(),
+}))
 
 // Every value here is one the handler would refuse, so an answer other than
 // 401/403 would mean input was looked at before the session.

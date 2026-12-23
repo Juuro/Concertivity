@@ -53,6 +53,7 @@ describe("POST /api/admin/bands/bulk-enrich input", () => {
     ["an empty list", { bandIds: [] }],
     ["a number in the list", { bandIds: [1] }],
     ["an over-long id", { bandIds: [longId] }],
+    ["more than 100 ids", { bandIds: Array(101).fill("b1") }],
     ["a non-boolean option", { bandIds: ["b1"], imageOnly: "false" }],
   ])("refuses %s", async (_label, body) => {
     expect((await enrich(body)).status).toBe(400)

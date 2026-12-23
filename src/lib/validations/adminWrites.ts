@@ -1,7 +1,8 @@
 import { z } from "zod"
 import { booleanParamSchema, idSchema } from "./fields"
 
-const idList = z.array(idSchema).min(1)
+// 100 is the largest page an admin list can show, so no selection is larger.
+const idList = z.array(idSchema).min(1).max(100)
 
 /** A list is required: no request deletes every orphaned festival. */
 export const deleteFestivalsSchema = z.object({ festivalIds: idList })

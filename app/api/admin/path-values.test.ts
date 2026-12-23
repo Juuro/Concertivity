@@ -24,6 +24,13 @@ vi.mock("@/lib/auth", () => ({
   getSession: vi.fn(),
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
+vi.mock("@/lib/github/feedback-issues", () => ({
+  createFeedbackIssue: vi.fn(),
+}))
+vi.mock("@/lib/github/project-v2", () => ({ linkIssueToProjectV2: vi.fn() }))
+vi.mock("@/lib/github/sync-app-feedback-github", () => ({
+  syncAppFeedbackGithubState: vi.fn(),
+}))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }))
 vi.mock("@/utils/data", () => ({ getGeocodingData: vi.fn() }))
 vi.mock("@/utils/lastfm", () => ({ getArtistInfo: vi.fn() }))

@@ -84,7 +84,7 @@ describe("POST /api/auth/* rate limiting", () => {
 
   it("counts every path for which the built-in limiter is switched off", () => {
     for (const path of Object.keys(betterAuthCustomRules)) {
-      const sample = `/api/auth${path.replace("*", "email")}`
+      const sample = `/api/auth${path.replace(/\*/g, "email")}`
       expect(authLimitFor(sample), path).not.toBeNull()
     }
   })

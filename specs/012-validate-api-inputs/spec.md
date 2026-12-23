@@ -112,7 +112,7 @@ An admin merges, enriches, geocodes or deletes records, and a user saves their p
 
 - **FR-005**: The name MUST be trimmed and 1 to 200 characters long. It is required on create and optional on edit.
 - **FR-006**: Website and Last.fm links MUST be http or https addresses. An empty value means no link, and on edit clears it. The existing rule for the image link on edit MUST stay.
-- **FR-007**: Genres MUST be a list of at most 20 texts of at most 50 characters each.
+- **FR-007**: Genres MUST be a list of at most 20 texts of 1 to 50 characters each, trimmed.
 - **FR-008**: The biography MUST be at most 5000 characters.
 - **FR-009**: A caller-supplied short name MUST have the format the system itself generates from names.
 

@@ -9,7 +9,7 @@ No schema change and no migration. Stored values are not cleaned up.
 | Band name | trimmed, 1 to 200 |
 | Band website, Last.fm link | http(s); empty or null means none |
 | Band image link (edit) | existing rule |
-| Band genres | at most 20, each at most 50 |
+| Band genres | at most 20, each trimmed, 1 to 50 |
 | Band biography | at most 5000 |
 | Band slug from caller | `^[a-z0-9]+(-[a-z0-9]+)*$` |
 | Username | `^[a-z0-9-]+$`, at most 50 (stored longer name allowed unchanged); empty means none |

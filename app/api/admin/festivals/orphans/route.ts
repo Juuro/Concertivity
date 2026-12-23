@@ -4,9 +4,8 @@ import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
 import { pagingQuery } from "@/lib/validations/fields"
-import { parseQuery } from "@/lib/validations/request"
+import { parseBody, parseQuery } from "@/lib/validations/request"
 import { deleteFestivalsSchema } from "@/lib/validations/adminWrites"
-import { parseBody } from "@/lib/validations/request"
 
 export async function GET(request: NextRequest) {
   const session = await getSession(await headers())

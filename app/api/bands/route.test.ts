@@ -105,6 +105,8 @@ describe("POST /api/bands input", () => {
     ["genres not a list", { name: "Tool", genres: "rock" }],
     ["too many genres", { name: "Tool", genres: Array(21).fill("rock") }],
     ["long genre", { name: "Tool", genres: ["a".repeat(51)] }],
+    ["empty genre", { name: "Tool", genres: [""] }],
+    ["blank genre", { name: "Tool", genres: ["rock", "  "] }],
     ["long bio", { name: "Tool", bio: "a".repeat(5001) }],
   ])("refuses %s", async (_label, body) => {
     const res = await post(body)

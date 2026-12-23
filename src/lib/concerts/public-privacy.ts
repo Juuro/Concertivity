@@ -17,7 +17,9 @@ export interface PublicProfilePrivacyOptions {
  * - `hideCost` removes cost from `attendance.cost` and the deprecated top-level `cost`.
  * - `hideLocation` blanks venue, coordinates, city and the date of upcoming concerts.
  *
- * Pure: never mutates its input. Owners must not be passed through this function.
+ * Pure: never mutates its input. API routes must not pass owners through this
+ * function. The public profile page does: its first render shows every viewer,
+ * the owner included, the public view.
  */
 export function applyPublicProfilePrivacy(
   items: TransformedConcert[],

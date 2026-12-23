@@ -8,8 +8,8 @@
  *
  * LIMITATION: this is per-serverless-instance / per-region, not globally
  * consistent. On a multi-instance deployment the effective ceiling is
- * (instances x max). It fails closed when the key map is full, so flooding
- * unique keys cannot disable it.
+ * (instances x max). By default it fails closed when the key map is full, so
+ * flooding unique keys cannot disable it.
  */
 
 export interface RateLimiterOptions {
@@ -19,6 +19,11 @@ export interface RateLimiterOptions {
   max: number
   /** Cap on distinct keys held in memory (fail-closed when exceeded). */
   maxEntries?: number
+  /**
+   * When full, drop the oldest counter to admit a new key, for paths where
+   * refusing every newcomer would lock people out.
+   */
+  evictOldestWhenFull?: boolean
   /** How often to sweep expired entries. */
   cleanupIntervalMs?: number
 }
@@ -34,6 +39,7 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
     max,
     maxEntries = 5000,
     cleanupIntervalMs = 5 * 60 * 1000,
+    evictOldestWhenFull = false,
   } = options
 
   const entries = new Map<string, { count: number; resetAt: number }>()
@@ -56,7 +62,10 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
 
       if (entries.size >= maxEntries && !entries.has(key)) {
         cleanupExpired(now)
-        if (entries.size >= maxEntries) {
+        if (entries.size >= maxEntries && evictOldestWhenFull) {
+          // A Map iterates in insertion order: the first key is the oldest.
+          entries.delete(entries.keys().next().value!)
+        } else if (entries.size >= maxEntries) {
           // Fail closed: reject new keys when the map is saturated, to prevent
           // bypass via map exhaustion (flooding unique keys).
           return false
@@ -65,6 +74,8 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
 
       const entry = entries.get(key)
       if (!entry || now > entry.resetAt) {
+        // Re-insert, so a renewed counter counts as the newest.
+        entries.delete(key)
         entries.set(key, { count: 1, resetAt: now + windowMs })
         return true
       }

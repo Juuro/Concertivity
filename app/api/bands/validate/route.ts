@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { searchMusicBrainzArtist } from "@/utils/musicbrainz"
 import { getArtistInfo } from "@/utils/lastfm"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({
@@ -13,6 +14,9 @@ export async function GET(request: NextRequest) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, { group: "public-read" })
+  if (limited) return limited
 
   const name = request.nextUrl.searchParams.get("name")
 

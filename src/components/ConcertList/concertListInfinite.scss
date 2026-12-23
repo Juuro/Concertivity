@@ -6,7 +6,15 @@
     display: flex;
     justify-content: center;
     margin-bottom: 1.5rem;
+  }
 
+  &__refused {
+    margin: variables.$space-4 0;
+    text-align: center;
+  }
+
+  &__load-more-recent,
+  &__refused {
     .load-more-recent-btn {
       background: variables.$color-white;
       border: 2px solid rgba(68, 68, 68, 0.15);

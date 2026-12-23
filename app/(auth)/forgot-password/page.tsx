@@ -3,7 +3,7 @@ import Link from "next/link"
 import "./forgot-password.scss"
 
 export const metadata = {
-  title: "Forgot Password | Concertivity",
+  title: "Forgot Password",
   description: "Reset your password",
 }
 

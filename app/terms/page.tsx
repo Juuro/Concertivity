@@ -4,7 +4,7 @@ import type { Metadata } from "next"
 import styles from "./terms.module.scss"
 
 export const metadata: Metadata = {
-  title: "Terms and Conditions | Concertivity",
+  title: "Terms and Conditions",
   description: "Terms and Conditions for Concertivity.",
 }
 

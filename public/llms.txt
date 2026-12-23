@@ -1,0 +1,30 @@
+# Concertivity
+
+> Concertivity is a web app for tracking the concerts and festivals you have attended and exploring statistics about them.
+
+## What it does
+
+- Log concerts with dates, venues, cities and lineups
+- See your top bands, favourite cities and busiest years
+- View your concerts on a map
+- Optionally share your history on a public profile
+
+Signing up is free.
+
+## Public pages
+
+- [Home](https://concertivity.app/): product overview
+- [Pricing](https://concertivity.app/pricing): plans
+- [Sitemap](https://concertivity.app/sitemap.xml): product and legal pages
+- [Privacy policy](https://concertivity.app/privacy)
+- [Terms and conditions](https://concertivity.app/terms)
+- [Right of withdrawal](https://concertivity.app/revocation)
+- [Imprint](https://concertivity.app/imprint)
+
+## Public profiles
+
+Profiles are private by default. Users who opt in can share their profile by link and can hide location and cost details. Profiles are not meant to be indexed, listed or summarised.
+
+## Private areas
+
+Account pages, concert editing, settings and administration are not public and should not be indexed.

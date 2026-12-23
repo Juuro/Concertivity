@@ -17,12 +17,11 @@ vi.mock("next/navigation", () => ({
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
 
 describe("GuidePage", () => {
-  it("answers first, then offers registration", async () => {
-    const { container } = render(await GuidePage(params("track-concerts")))
+  it.each(GUIDES)("$slug answers, then offers sign-up", async (guide) => {
+    const { container } = render(await GuidePage(params(guide.slug)))
 
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
     const text = container.textContent ?? ""
-    const guide = GUIDES[0]
     expect(text.indexOf(guide.answer)).toBeGreaterThan(-1)
     expect(text.indexOf(guide.answer)).toBeLessThan(
       text.indexOf(guide.product[0])
@@ -52,8 +51,7 @@ describe("GuidePage", () => {
     await expect(GuidePage(params("nope"))).rejects.toThrow("NOT_FOUND")
   })
 
-  it("describes itself", async () => {
-    const guide = GUIDES[0]
+  it.each(GUIDES)("$slug describes itself", async (guide) => {
     const url = `${siteUrl}/guides/${guide.slug}`
     const metadata = await generateMetadata(params(guide.slug))
 

@@ -201,21 +201,21 @@ describe("public profile sections", () => {
 })
 
 describe("profile preview image", () => {
-  const images = async () =>
-    (
-      await generateMetadata({
-        params: Promise.resolve({ username: "alice" }),
-      })
-    ).openGraph?.images
+  const metadata = () =>
+    generateMetadata({ params: Promise.resolve({ username: "alice" }) })
 
   it("uses the avatar when there is one", async () => {
     mocks.profile.image = "https://avatars.githubusercontent.com/u/1"
-    expect(await images()).toEqual([{ url: mocks.profile.image }])
+    const result = await metadata()
+    expect(result.openGraph?.images).toEqual([{ url: mocks.profile.image }])
+    expect(result.twitter).toMatchObject({ card: "summary" })
     mocks.profile.image = null
   })
 
-  it("falls back to the default image", async () => {
+  it("falls back to the default image in a wide card", async () => {
     mocks.profile.image = null
-    expect(await images()).toEqual(baseOpenGraph.images)
+    const result = await metadata()
+    expect(result.openGraph?.images).toEqual(baseOpenGraph.images)
+    expect(result.twitter).toMatchObject({ card: "summary_large_image" })
   })
 })

@@ -1,10 +1,11 @@
 @use "../../../src/styles/variables.scss";
+@use "../../../src/styles/cards.scss" as cards;
 
 .page {
   color: variables.$color-text;
   font-family: variables.$font-family-heading;
-  font-size: 1rem;
-  line-height: 1.5;
+  font-size: variables.$font-size-body;
+  line-height: variables.$line-height-body;
   // The global `main` rule sets a fixed width, so both limits are needed.
   max-width: variables.$layout-content-max;
   padding: variables.$space-8 variables.$space-4 variables.$space-12;
@@ -17,8 +18,8 @@
 }
 
 .title {
-  font-size: 2rem;
-  line-height: 1.25;
+  font-size: variables.$font-size-title-1;
+  line-height: variables.$line-height-title-1;
   margin: 0 0 variables.$space-4;
 }
 
@@ -27,8 +28,8 @@
 }
 
 .heading {
-  font-size: 1.5rem;
-  line-height: 1.33;
+  font-size: variables.$font-size-title-2;
+  line-height: variables.$line-height-title-2;
   margin: variables.$space-8 0 variables.$space-3;
 }
 
@@ -37,8 +38,8 @@
   border-radius: variables.$radius-md;
   color: variables.$color-text-on-accent;
   display: inline-block;
-  line-height: 2.75rem;
-  min-height: 2.75rem;
+  line-height: variables.$size-control-md;
+  min-height: variables.$size-control-md;
   padding: 0 variables.$space-6;
   text-decoration: none;
 
@@ -68,19 +69,5 @@
 }
 
 .card {
-  background: variables.$color-surface;
-  border: 1px solid variables.$color-border;
-  border-radius: variables.$radius-lg;
-  color: variables.$color-accent-text;
-  padding: variables.$space-4;
-  text-decoration: none;
-
-  &:hover {
-    text-decoration: underline;
-  }
-
-  &:focus-visible {
-    outline: 2px solid variables.$color-focus-ring;
-    outline-offset: 2px;
-  }
+  @include cards.link-card;
 }

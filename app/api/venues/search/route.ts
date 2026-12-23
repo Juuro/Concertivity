@@ -2,58 +2,7 @@ import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { searchVenuesEnhanced } from "@/lib/venues"
-
-// In-memory rate limiting (simple implementation)
-// For production, consider using Upstash Redis or similar
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>()
-const RATE_LIMIT_WINDOW_MS = 60 * 1000 // 1 minute
-const RATE_LIMIT_MAX_REQUESTS = 30 // 30 requests per minute
-const RATE_LIMIT_CLEANUP_INTERVAL_MS = 5 * 60 * 1000 // 5 minutes
-const RATE_LIMIT_MAX_ENTRIES = 10000 // Cap to prevent unbounded growth
-
-let lastCleanupAt = Date.now()
-
-function cleanupExpiredEntries(): void {
-  const now = Date.now()
-  for (const [ip, entry] of rateLimitMap) {
-    if (entry.resetAt < now) {
-      rateLimitMap.delete(ip)
-    }
-  }
-  lastCleanupAt = now
-}
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now()
-
-  // Periodic cleanup of expired entries to prevent unbounded memory growth
-  if (now - lastCleanupAt > RATE_LIMIT_CLEANUP_INTERVAL_MS) {
-    cleanupExpiredEntries()
-  }
-
-  // Hard cap on map size as additional safeguard
-  if (rateLimitMap.size >= RATE_LIMIT_MAX_ENTRIES && !rateLimitMap.has(ip)) {
-    cleanupExpiredEntries()
-    // If still at capacity after cleanup, allow request but don't track
-    if (rateLimitMap.size >= RATE_LIMIT_MAX_ENTRIES) {
-      return true
-    }
-  }
-
-  const entry = rateLimitMap.get(ip)
-
-  if (!entry || now > entry.resetAt) {
-    rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS })
-    return true
-  }
-
-  if (entry.count >= RATE_LIMIT_MAX_REQUESTS) {
-    return false
-  }
-
-  entry.count++
-  return true
-}
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 /**
  * GET /api/venues/search
@@ -75,15 +24,14 @@ function checkRateLimit(ip: string): boolean {
  * for authenticated users viewing their own venue history.
  */
 export async function GET(request: NextRequest) {
-  // Rate limiting
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anonymous"
-  if (!checkRateLimit(ip)) {
-    return new NextResponse("Too many requests", {
-      status: 429,
-      headers: { "Retry-After": "60" },
-    })
-  }
+  // Rate limiting (30/min per address, unchanged). The session is resolved later
+  // and does not change the key: this route is limited by address only.
+  const limited = await enforceRateLimit(request, {
+    group: "public-read",
+    scope: "venues-search",
+    ip: { max: 30, window: "60 s" },
+  })
+  if (limited) return limited
 
   const searchParams = request.nextUrl.searchParams
   const query = searchParams.get("q")?.trim()

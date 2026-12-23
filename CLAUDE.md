@@ -42,6 +42,15 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
 - Admin routes/actions require `session.user.role === "admin"`.
 - Public profile pages must return not found for users without public visibility.
 
+## Design System (Source of Truth for New UI/UX)
+
+- Concertivity design system: https://claude.ai/artifact/EogyCPp8xD977T8otPoFDM
+- Read it before any UI/UX addition (new component, page, form, dialog, chart, copy, icon): `mcp__claude-artifacts__read_file` with `path: "project/README.md"` (also `project/tokens.json`, `components/<Comp>/README.md`). If artifact tools are unavailable, say so; never guess token values.
+- Follow it for: semantic color tokens (no raw hex), Rubik type scale, 4-pt spacing, radii, motion, Lucide icons, voice/copy rules (sentence case, verb-first buttons), and the listed components (Button, Tag, TextField, Card, Dialog, Toast, etc.). Reuse a system component pattern before inventing one.
+- Map design tokens to SCSS variables in `src/styles/variables.scss`; keep SCSS-modules rule from Hard Rules. Token not yet in SCSS: add it there, do not hardcode.
+- Existing web UI is not yet migrated. Do not restyle untouched screens; use the system for new/changed UI and mention any conflict with legacy styles (`DESIGN.md` is legacy, system wins on conflict).
+- UI specs/plans (`.specify/`, `specs/`) must cite which system components/tokens they use.
+
 ## UI/UX & A11y Conventions
 
 - Use semantic HTML and visible focus states.
@@ -64,6 +73,7 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
   - `ENABLE_MAP_PAGE`
   - `ENABLE_PAYWALL` (Paddle subscription billing: gates `/api/paddle/checkout`, `/api/paddle/subscription`, the `/pricing` Paddle lookups and the settings billing section. Off by default.)
   - `ENABLE_CONCERT_AI_SEARCH` (AI "help me remember" backfill: Groq parse + Setlist.fm search; gates the inline panel on `/concerts/new` and the `/api/concerts/ai-search` + `/api/concerts/from-setlist` routes. Off by default. Sends user prose to Groq (US) — privacy-policy/sub-processor update required before production use.)
+  - `ENABLE_SHARED_RATE_LIMIT` (shared Upstash Redis store behind `enforceRateLimit()`. Off by default: routes then use per-instance in-memory limits. Stores a keyed hash of the client IP or the user id with a TTL. Privacy-policy/sub-processor update (PR #456) required before enabling in production.)
 - Do not bypass flags in UI or API logic.
 
 ## Animations

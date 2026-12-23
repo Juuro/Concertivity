@@ -94,7 +94,11 @@ describe("POST /api/paddle/subscription/sync", () => {
     }
     const res = await post("{}")
     expect(res.status).toBe(429)
-    expect(await res.json()).toEqual({ error: "rate_limited" })
+    expect(res.headers.get("Retry-After")).toBe("60")
+    expect(await res.json()).toEqual({
+      error: "rate_limited",
+      retryAfterSeconds: 60,
+    })
     expect(sync).toHaveBeenCalledTimes(20)
   })
 

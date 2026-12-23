@@ -5,25 +5,26 @@
 import * as Sentry from "@sentry/nextjs"
 
 import { initPostHogIfConsented } from "@/lib/posthog-client"
+import {
+  REPLAY_ON_ERROR_SAMPLE_RATE,
+  REPLAY_SESSION_SAMPLE_RATE,
+  replayIntegrationOptions,
+} from "@/lib/sentry-replay-config"
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
 
-  // Add optional integrations for additional features
-  integrations: [Sentry.replayIntegration()],
+  // Session Replay is error-only; see src/lib/sentry-replay-config.ts
+  integrations: [Sentry.replayIntegration(replayIntegrationOptions)],
 
   // Sample 10% of traces in production to control volume and cost
   tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1,
   // Enable logs to be sent to Sentry
   enableLogs: true,
 
-  // Define how likely Replay events are sampled.
-  // This sets the sample rate to be 10%. You may want this to be 100% while
-  // in development and sample at a lower rate in production
-  replaysSessionSampleRate: 0.1,
-
-  // Define how likely Replay events are sampled when an error occurs.
-  replaysOnErrorSampleRate: 1.0,
+  // No random session replays: a replay is recorded only when an error occurs.
+  replaysSessionSampleRate: REPLAY_SESSION_SAMPLE_RATE,
+  replaysOnErrorSampleRate: REPLAY_ON_ERROR_SAMPLE_RATE,
 
   // Only explicit setUser({ id }) identifies users; no default PII (GDPR minimization)
   // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#sendDefaultPii

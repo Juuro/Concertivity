@@ -1,16 +1,15 @@
 /**
  * Simple in-memory fixed-window rate limiter.
  *
- * Mirrors the established pattern in app/api/feedback/route.ts and
- * app/api/venues/search/route.ts, extracted into a factory so multiple routes
- * can each own an isolated limiter (keyed by userId and/or IP) without sharing
- * counters.
+ * This is the per-instance FALLBACK limiter. Routes do not use it directly:
+ * they call `enforceRateLimit()` from `@/lib/rate-limit`, which counts against
+ * the shared store and falls back to this limiter only when the store is off
+ * (ENABLE_SHARED_RATE_LIMIT unset) or unavailable (ADR 0004, spec 008).
  *
  * LIMITATION: this is per-serverless-instance / per-region, not globally
  * consistent. On a multi-instance deployment the effective ceiling is
- * (instances x max). That is acceptable for the conservative limits used here;
- * the documented upgrade path for strict global limits is a shared store
- * (e.g. Upstash Redis).
+ * (instances x max). It fails closed when the key map is full, so flooding
+ * unique keys cannot disable it.
  */
 
 export interface RateLimiterOptions {
@@ -76,9 +75,4 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
       return true
     },
   }
-}
-
-/** Best-effort client IP from forwarding headers (matches the venues route). */
-export function clientIpFrom(headers: Headers): string {
-  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anonymous"
 }

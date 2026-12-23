@@ -6,13 +6,9 @@ import { getSubscriptionSummary } from "@/lib/paddle/entitlement"
 import { syncBillingForUser } from "@/lib/paddle/subscription-sync"
 import { paddleSyncBodySchema } from "@/lib/validations/paddle"
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/utils/featureFlags"
-
-import { createRateLimiter } from "@/lib/rateLimit"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 export const runtime = "nodejs"
-
-// Each call can make several Paddle API calls.
-const syncLimiter = createRateLimiter({ windowMs: 60_000, max: 20 })
 
 export async function POST(request: NextRequest) {
   if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_PAYWALL, false)) {
@@ -26,9 +22,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  if (!syncLimiter.check(session.user.id)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 })
-  }
+  // Each call can make several Paddle API calls.
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    scope: "paddle-subscription-sync",
+    userId: session.user.id,
+    user: { max: 20, window: "60 s" },
+    ip: null,
+  })
+  if (limited) return limited
 
   let body: unknown = {}
   try {

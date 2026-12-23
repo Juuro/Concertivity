@@ -19,7 +19,7 @@ export default function PrivacyPage() {
             This privacy policy explains how we collect, use, store, and protect
             your personal data when you use Concertivity. It complies with the
             EU General Data Protection Regulation (GDPR) and the German Federal
-            Data Protection Act (BDSG). Last updated: 7 June 2026.
+            Data Protection Act (BDSG). Last updated: 22 December 2026.
           </p>
 
           <section aria-labelledby="controller-heading">
@@ -119,6 +119,16 @@ export default function PrivacyPage() {
                 reliability (Art. 6(1)(f) GDPR).
               </li>
               <li>
+                <strong>Rate limiting and abuse prevention:</strong> To limit
+                how often our API can be called, we count requests in a
+                short-lived counter. The counter is linked to your internal user
+                identifier or to a keyed hash of your IP address; we do not
+                store the IP address itself, your email, your name, or the
+                content of the request in it. <em>Legal basis:</em> Legitimate
+                interest in security, abuse prevention, and cost control (Art.
+                6(1)(f) GDPR).
+              </li>
+              <li>
                 <strong>Error and performance monitoring:</strong> We use a
                 third-party service (Sentry) to detect, diagnose and fix errors,
                 and to monitor application performance. When you are logged in
@@ -126,9 +136,17 @@ export default function PrivacyPage() {
                 name) may be included in error reports so we can associate
                 issues with accounts and fix them faster. You can turn off
                 inclusion of your identifier in error reports at any time in{" "}
-                <a href="/settings">Settings</a>. <em>Legal basis:</em>{" "}
-                Legitimate interest in service stability and quality (Art.
-                6(1)(f) GDPR).
+                <a href="/settings">Settings</a>. If an error occurs in your
+                session, Sentry may also record a session replay (a masked
+                recording of the page and your interactions leading up to the
+                error) so we can reproduce and fix the problem. Your browser
+                briefly keeps this recording in memory only. Nothing is sent to
+                Sentry unless an error occurs, and no replay is stored for
+                sessions without an error. The replay does not store any cookie
+                or other identifier on your device. The Settings option above
+                controls only the identifier; it does not turn off error replay.{" "}
+                <em>Legal basis:</em> Legitimate interest in service stability
+                and quality (Art. 6(1)(f) GDPR).
               </li>
               <li>
                 <strong>
@@ -180,6 +198,22 @@ export default function PrivacyPage() {
                 may be stored in the EU or USA depending on configuration.
               </li>
               <li>
+                <strong>Rate limiting:</strong> Upstash, Inc. (USA) – stores our
+                request counters (hashed IP address or internal user ID, and a
+                request count) in a database in an EU region. As a US company,
+                Upstash may receive data in the USA; transfers are governed by
+                the EU-US Data Privacy Framework or Standard Contractual Clauses
+                under its{" "}
+                <a
+                  href="https://upstash.com/static/trust/dpa.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Data Processing Addendum
+                </a>{" "}
+                (Art. 28 GDPR).
+              </li>
+              <li>
                 <strong>Email:</strong> Resend Inc. – transactional emails
                 (verification, password reset). Resend processes data in the
                 USA; transfers are governed by Standard Contractual Clauses or
@@ -201,8 +235,10 @@ export default function PrivacyPage() {
                 (Sentry Inc. / Functional Software Inc.) – we send error reports
                 and performance data to Sentry. When you are logged in and have
                 not opted out in Settings, an internal user ID (no email) is
-                included so we can correlate errors with accounts. Data may be
-                processed in the USA; transfers are governed by Standard
+                included so we can correlate errors with accounts. Sentry also
+                processes session replay data, which is sent to Sentry only when
+                an error occurs (text and media are masked by default). Data may
+                be processed in the USA; transfers are governed by Standard
                 Contractual Clauses or the EU-US Data Privacy Framework. We have
                 a data processing agreement with Sentry in accordance with Art.
                 28 GDPR.
@@ -282,12 +318,12 @@ export default function PrivacyPage() {
               4. Transfers to Third Countries
             </h2>
             <p>
-              Some processors (e.g. Vercel, Resend, GitHub, Sentry, Groq,
-              Setlist.fm / Live Nation Entertainment) may process data in the
-              USA or other non‑EEA countries. We ensure appropriate safeguards
-              such as adequacy decisions, Standard Contractual Clauses, or the
-              EU-US Data Privacy Framework where applicable, in addition to the
-              data processing agreements mentioned above.
+              Some processors (e.g. Vercel, Upstash, Resend, GitHub, Sentry,
+              Groq, Setlist.fm / Live Nation Entertainment) may process data in
+              the USA or other non‑EEA countries. We ensure appropriate
+              safeguards such as adequacy decisions, Standard Contractual
+              Clauses, or the EU-US Data Privacy Framework where applicable, in
+              addition to the data processing agreements mentioned above.
             </p>
           </section>
 
@@ -323,6 +359,12 @@ export default function PrivacyPage() {
                 security incidents or legal obligations.
               </li>
               <li>
+                <strong>Rate limit counters:</strong> Counting windows are 1 or
+                15 minutes long. Each counter is deleted automatically after at
+                most twice its window plus one second (about 31 minutes at the
+                longest).
+              </li>
+              <li>
                 <strong>Product feedback submissions:</strong> Stored until they
                 are no longer needed for handling your request and improving the
                 service, typically for up to 24 months, unless a shorter or
@@ -349,7 +391,11 @@ export default function PrivacyPage() {
             <ul>
               <li>
                 <strong>Right of access (Art. 15):</strong> Obtain confirmation
-                as to whether we process your data and a copy of your data.
+                as to whether we process your data and a copy of your data. The
+                export in your settings includes your profile and account
+                status, concert history, subscription and recent billing events,
+                and the feedback you submitted. Internal triage notes that
+                admins add to feedback are not part of the export.
               </li>
               <li>
                 <strong>Right to rectification (Art. 16):</strong> Request
@@ -500,10 +546,10 @@ export default function PrivacyPage() {
             <p>
               <strong>Legal basis:</strong> Consent (Art. 6(1)(a) GDPR and,
               where applicable, § 25 TTDSG for storage/access on your end
-              device). We do not activate PostHog analytics or session replay
-              before your consent. You may withdraw consent at any time for
-              future processing, without affecting processing performed before
-              withdrawal.
+              device). We do not activate PostHog analytics or PostHog session
+              replay before your consent. You may withdraw consent at any time
+              for future processing, without affecting processing performed
+              before withdrawal.
             </p>
             <p>
               The use of storage and similar technologies is carried out in

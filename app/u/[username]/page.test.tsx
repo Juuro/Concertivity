@@ -1,28 +1,35 @@
 import { isValidElement, type ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 import type { TransformedConcert } from "@/lib/concerts/types"
-import PublicProfilePage from "./page"
+import PublicProfilePage, { generateMetadata } from "./page"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     user: {
       findUnique: vi.fn(async () => ({
         id: "alice-id",
-        name: "Alice",
+        name: mocks.profile.name,
         username: "alice",
-        image: null,
-        isPublic: true,
+        image: mocks.profile.image,
+        isPublic: mocks.profile.isPublic,
         hideLocationPublic: mocks.hide.location,
         hideCostPublic: true,
         currency: "EUR",
       })),
     },
-    concert: { findMany: vi.fn(async () => []) },
+    concert: {
+      findMany: vi.fn(async () => [{ date: "2000-01-01T20:00:00.000Z" }]),
+    },
   },
+}))
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("NOT_FOUND")
+  }),
 }))
 vi.mock("@/lib/concerts/pagination", () => ({
   getConcertsPaginated: vi.fn(async () => ({
-    items: [mocks.concert()],
+    items: mocks.data.empty ? [] : [mocks.concert()],
     nextCursor: null,
     hasMore: false,
     hasPrevious: false,
@@ -32,7 +39,7 @@ vi.mock("@/lib/concerts/read", () => ({
   getUserConcerts: vi.fn(async () => [mocks.concert()]),
 }))
 vi.mock("@/lib/concerts/stats", () => ({
-  getUserConcertStatistics: vi.fn(async () => null),
+  getUserConcertStatistics: vi.fn(async () => mocks.data.statistics),
   getUserConcertCounts: vi.fn(async () => ({ past: 1, future: 0 })),
   getUserUniqueBandCount: vi.fn(async () => 1),
 }))
@@ -52,14 +59,26 @@ vi.mock("@/components/MapClient", () => ({ default: () => null }))
 
 const mocks = vi.hoisted(() => ({
   hide: { location: true },
+  profile: {
+    isPublic: true,
+    image: null as string | null,
+    name: "Alice" as string | null,
+  },
+  data: {
+    empty: false,
+    statistics: null as { totalPast: number } | null,
+    festivalUrl: null as string | null,
+  },
   concert: (): TransformedConcert => ({
     id: "c1",
     date: "2000-01-01T20:00:00.000Z",
     city: { lat: 52.52, lon: 13.405 },
     venue: "Secret Venue",
-    bands: [],
-    isFestival: false,
-    festival: null,
+    bands: [{ id: "b1", name: "Band", slug: "band", url: "/band/band" }],
+    isFestival: true,
+    festival: {
+      fields: { name: "Secret Fest", url: mocks.data.festivalUrl ?? undefined },
+    },
     fields: { geocoderAddressFields: { _normalized_city: "Secretcity" } },
     attendance: {
       id: "uc1",
@@ -96,7 +115,7 @@ describe("public profile page privacy", () => {
 
     expect(sent).toContain('"id":"c1"')
     expect(sent).not.toMatch(
-      /Secret note|49\.50|Secret Venue|Secretcity|52\.52/
+      /Secret note|49\.50|Secret Venue|Secretcity|Secret Fest|52\.52/
     )
   })
 
@@ -107,5 +126,75 @@ describe("public profile page privacy", () => {
 
     expect(sent).toContain("Secret Venue")
     expect(sent).not.toMatch(/Secret note|49\.50/)
+  })
+})
+
+describe("public profile visibility", () => {
+  const params = Promise.resolve({ username: "alice" })
+
+  it("titles a public profile with the owner's name", async () => {
+    mocks.profile.isPublic = true
+
+    const metadata = await generateMetadata({ params })
+
+    expect(metadata.title).toBe("Alice's Concerts")
+  })
+
+  it("returns not found for a non-public user", async () => {
+    mocks.profile.isPublic = false
+
+    await expect(render()).rejects.toThrow("NOT_FOUND")
+    expect(await generateMetadata({ params })).toEqual({
+      title: "Profile Not Found",
+    })
+
+    mocks.profile.isPublic = true
+  })
+
+  it("shows the avatar when the user has one", async () => {
+    mocks.profile.image = "https://example.com/alice.jpg"
+
+    expect(await render()).toContain("https://example.com/alice.jpg")
+
+    mocks.profile.image = null
+  })
+})
+
+describe("public profile sections", () => {
+  it("shows statistics when the widget is on and there are past concerts", async () => {
+    vi.stubEnv("ENABLE_STATISTICS_WIDGET", "true")
+    mocks.data.statistics = { totalPast: 7 }
+
+    expect(await render()).toContain('"totalPast":7')
+
+    mocks.data.statistics = null
+    vi.unstubAllEnvs()
+  })
+
+  it("passes the festival link to the map", async () => {
+    mocks.hide.location = false
+    mocks.data.festivalUrl = "https://example.com/fest"
+
+    expect(await render()).toContain("https://example.com/fest")
+
+    mocks.data.festivalUrl = null
+    mocks.hide.location = true
+  })
+
+  it("shows an empty state, falling back to the username", async () => {
+    mocks.data.empty = true
+    mocks.profile.name = null
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ username: "alice" }),
+    })
+    const sent = await render()
+
+    expect(metadata.title).toBe("alice's Concerts")
+    expect(sent).toContain("public-profile__empty")
+    expect(sent).not.toContain('"initialConcerts"')
+
+    mocks.data.empty = false
+    mocks.profile.name = "Alice"
   })
 })

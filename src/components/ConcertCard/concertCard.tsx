@@ -29,7 +29,8 @@ const ConcertCard: React.FC<ConcertCardProps> = ({
 }) => {
   const heading = () => {
     if (concert.isFestival) {
-      return concert.festival?.fields.name || ""
+      // The name is withheld when the owner hides location.
+      return concert.festival?.fields.name || "Festival"
     }
     const mainBand = concert.bands[0]
     if (!mainBand) {
@@ -70,6 +71,9 @@ const ConcertCard: React.FC<ConcertCardProps> = ({
   }
 
   const isInFuture = (now = new Date()) => {
+    // Only upcoming concerts have their date withheld (public privacy).
+    if (!concert.date) return true
+
     const concertDate = new Date(concert.date)
 
     // Use provided now (e.g. for tests) or current time
@@ -115,7 +119,9 @@ const ConcertCard: React.FC<ConcertCardProps> = ({
       <div className="concert-card-body">
         <h3 className="card-title">{heading()}</h3>
         <div className="concert-card-meta">
-          {!(hideLocation && isInFuture()) && <span>{getDate()}</span>}
+          {concert.date && !(hideLocation && isInFuture()) && (
+            <span>{getDate()}</span>
+          )}
           {concert.attendeeCount && concert.attendeeCount > 1 && (
             <span
               className="concert-card-attendees"

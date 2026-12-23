@@ -41,6 +41,8 @@ export async function generateMetadata({
   return {
     title: `${displayName}'s Concert History`,
     description: `Explore ${displayName}'s live music journey on Concertivity — every concert, band, and city tracked.`,
+    // Shareable by link, but kept out of search results.
+    robots: { index: false },
     alternates: { canonical: profileUrl },
     openGraph: {
       title: `${displayName}'s Concert History`,

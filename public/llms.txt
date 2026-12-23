@@ -15,7 +15,7 @@ Signing up is free.
 
 - [Home](https://concertivity.app/): product overview
 - [Pricing](https://concertivity.app/pricing): plans
-- [Sitemap](https://concertivity.app/sitemap.xml): all public pages, including public profiles
+- [Sitemap](https://concertivity.app/sitemap.xml): product and legal pages
 - [Privacy policy](https://concertivity.app/privacy)
 - [Terms and conditions](https://concertivity.app/terms)
 - [Right of withdrawal](https://concertivity.app/revocation)
@@ -23,7 +23,7 @@ Signing up is free.
 
 ## Public profiles
 
-Public profiles live at https://concertivity.app/u/{username}. Profiles are private by default and are only visible when the user opts in. Users can hide location and cost details.
+Profiles are private by default. Users who opt in can share their profile by link and can hide location and cost details. Profiles are not meant to be indexed, listed or summarised.
 
 ## Private areas
 

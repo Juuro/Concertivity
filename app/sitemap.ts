@@ -1,12 +1,11 @@
 import type { MetadataRoute } from "next"
-import { prisma } from "@/lib/prisma"
-
-export const dynamic = "force-dynamic"
 
 const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://concertivity.app"
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const staticPages: MetadataRoute.Sitemap = [
+// User profiles are deliberately not listed: "public" means shareable by link,
+// not discoverable through search engines.
+export default function sitemap(): MetadataRoute.Sitemap {
+  return [
     {
       url: siteUrl,
       lastModified: new Date(),
@@ -44,19 +43,4 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.2,
     },
   ]
-
-  // Include public user profiles in the sitemap
-  const publicUsers = await prisma.user.findMany({
-    where: { isPublic: true, username: { not: null } },
-    select: { username: true, updatedAt: true },
-  })
-
-  const profilePages: MetadataRoute.Sitemap = publicUsers.map((user) => ({
-    url: `${siteUrl}/u/${user.username}`,
-    lastModified: user.updatedAt,
-    changeFrequency: "weekly" as const,
-    priority: 0.7,
-  }))
-
-  return [...staticPages, ...profilePages]
 }

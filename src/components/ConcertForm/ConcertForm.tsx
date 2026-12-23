@@ -222,6 +222,8 @@ export default function ConcertForm({
         }
         setBandError(
           rateLimitMessage(res.status, data) ||
+            // Retrying cannot fix a conflict, so say what it is.
+            (res.status === 409 && data?.error) ||
             "Could not add the band. Please try again."
         )
         // The field was cleared on selection: put the typed name back.
@@ -412,10 +414,10 @@ export default function ConcertForm({
         setAlreadyExistsEditPath(editPath)
         setError(null)
       } else {
-        const data = await res.json()
+        const data = await res.json().catch(() => null)
         setError(
           rateLimitMessage(res.status, data) ||
-            data.error ||
+            data?.error ||
             "Failed to save concert"
         )
       }

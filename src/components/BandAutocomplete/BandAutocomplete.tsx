@@ -6,6 +6,7 @@ import type {
   BandSearchResultItem,
 } from "@/types/bandSearch"
 import { normalizeBandSearchKey } from "@/utils/bandSearchNormalize"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 import "./bandAutocomplete.scss"
 
 /** Pure check — exported for unit tests; used by {@link BandAutocomplete}. */
@@ -33,7 +34,6 @@ interface Band {
   name: string
   slug: string
 }
-import { rateLimitMessage } from "@/utils/rateLimitMessage"
 
 export interface SelectedBand {
   bandId: string
@@ -751,10 +751,13 @@ export default function BandAutocomplete({
     )
   }
 
+  // A refused search only has something to show if a band can still be created.
+  const showDropdown = isOpen && !(searchRefused && !onCreateBand)
+
   return (
     <div className="band-autocomplete">
       {/* Backdrop when dropdown is open */}
-      {isOpen && <div className="band-autocomplete__backdrop" />}
+      {showDropdown && <div className="band-autocomplete__backdrop" />}
 
       {/* Live region for screen reader announcements */}
       <div
@@ -796,7 +799,7 @@ export default function BandAutocomplete({
       </div>
 
       {/* Dropdown results */}
-      {isOpen && !(searchRefused && !onCreateBand) && (
+      {showDropdown && (
         <ul
           ref={dropdownRef}
           className="band-autocomplete__dropdown"

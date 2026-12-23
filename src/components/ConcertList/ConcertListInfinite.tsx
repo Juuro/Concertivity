@@ -268,7 +268,7 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
             className="load-more-recent-btn"
             onClick={loadMoreRecent}
           >
-            Retry
+            Try again
           </button>
         </div>
       )}
@@ -314,7 +314,7 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
             className="load-more-recent-btn"
             onClick={loadMore}
           >
-            Retry
+            Try again
           </button>
         </div>
       )}

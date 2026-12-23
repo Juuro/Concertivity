@@ -60,7 +60,7 @@ describe("ConcertListInfinite when refused", () => {
     await act(async () => intersect())
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }))
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
@@ -85,7 +85,7 @@ describe("ConcertListInfinite when refused", () => {
     await act(async () => intersect?.())
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }))
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
@@ -109,7 +109,9 @@ describe("ConcertListInfinite when refused", () => {
     await act(async () => intersect())
     expect(fetchMock).toHaveBeenCalledTimes(calls)
     expect(screen.getAllByRole("alert")).toHaveLength(1)
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Try again" })
+    ).toBeInTheDocument()
   })
 
   test("repeated refused clicks keep one message", async () => {

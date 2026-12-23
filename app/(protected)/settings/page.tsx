@@ -88,12 +88,12 @@ export default function SettingsPage() {
         showToast({ type: "success", message: "Settings saved successfully!" })
         router.refresh()
       } else {
-        const data = await res.json()
+        const data = await res.json().catch(() => null)
         showToast({
           type: "error",
           message:
             rateLimitMessage(res.status, data) ||
-            data.error ||
+            data?.error ||
             "Failed to save settings",
         })
       }
@@ -143,12 +143,12 @@ export default function SettingsPage() {
         setIsDeleteDialogOpen(false)
         router.push("/")
       } else {
-        const data = await res.json()
+        const data = await res.json().catch(() => null)
         showToast({
           type: "error",
           message:
             rateLimitMessage(res.status, data) ||
-            data.error ||
+            data?.error ||
             "Failed to delete account",
         })
       }

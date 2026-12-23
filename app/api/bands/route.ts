@@ -23,6 +23,7 @@ export async function POST(request: NextRequest) {
   if (limited) return limited
 
   let slug = ""
+  let name = ""
 
   try {
     const body = await request.json()
@@ -33,6 +34,8 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+
+    name = String(body.name).trim()
 
     // Generate slug from name if not provided
     slug = body.slug || slugify(body.name)
@@ -59,13 +62,18 @@ export async function POST(request: NextRequest) {
 
     // Handle unique constraint violation
     if (error.code === "P2002") {
-      // Lets the caller use the existing band instead.
-      const band = await prisma.band
-        .findUnique({
-          where: { slug },
-          select: { id: true, name: true, slug: true },
-        })
-        .catch(() => null)
+      // Lets the caller use the existing band instead. Different names can
+      // share a slug (or slugify to ""), so only a matching name counts.
+      const existing = slug
+        ? await prisma.band
+            .findUnique({
+              where: { slug },
+              select: { id: true, name: true, slug: true },
+            })
+            .catch(() => null)
+        : null
+      const band =
+        existing?.name.toLowerCase() === name.toLowerCase() ? existing : null
       return NextResponse.json(
         { error: "A band with this name/slug already exists", band },
         { status: 409 }

@@ -56,10 +56,10 @@ export default function BandEditForm({
           imageUrl: updated.imageUrl,
         })
       } else {
-        const data = await res.json()
+        const data = await res.json().catch(() => null)
         setError(
           rateLimitMessage(res.status, data) ||
-            data.error ||
+            data?.error ||
             "Failed to update band"
         )
       }

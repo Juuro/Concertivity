@@ -6,7 +6,7 @@ import { checkUserBan } from "@/lib/ban"
 import BannedClient from "./BannedClient"
 
 export const metadata: Metadata = {
-  title: "Account Suspended | Concertivity",
+  title: "Account Suspended",
   description: "Your account has been suspended",
 }
 

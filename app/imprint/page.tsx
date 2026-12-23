@@ -4,7 +4,7 @@ import type { Metadata } from "next"
 import styles from "./imprint.module.scss"
 
 export const metadata: Metadata = {
-  title: "Imprint | Concertivity",
+  title: "Imprint",
   description: "Legal imprint and provider identification for Concertivity.",
 }
 

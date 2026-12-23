@@ -9,6 +9,9 @@ import { updateConcert } from "@/lib/concerts/mutations/update"
 import { deleteConcert } from "@/lib/concerts/mutations/delete"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { enforceRateLimit } from "@/lib/rate-limit"
+import { z } from "zod"
+
+const concertIdSchema = z.string().min(1).max(64)
 
 export async function GET(
   request: NextRequest,
@@ -28,9 +31,12 @@ export async function GET(
   })
   if (limited) return limited
 
-  const { id } = await params
+  const id = concertIdSchema.safeParse((await params).id)
 
-  const concert = await getConcertById(id, session.user.id)
+  // An invalid id answers like an unknown one.
+  const concert = id.success
+    ? await getConcertById(id.data, session.user.id)
+    : null
 
   if (!concert) {
     return NextResponse.json({ error: "Concert not found" }, { status: 404 })

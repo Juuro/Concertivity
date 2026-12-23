@@ -92,7 +92,7 @@ A signed-in user who sends too many read requests is temporarily refused.
 - **SC-001**: 0 concert details are returned to requests from people who did not attend.
 - **SC-002**: A caller cannot distinguish an existing concert they did not attend from one that does not exist, based on the response.
 - **SC-003**: 100% of attendees can still read their concerts with the same content as before.
-- **SC-004**: A single user cannot exceed the established per-user request limit for this read.
+- **SC-004**: Reads by a single user are limited by the application's existing per-user limit. While the shared limit store is switched off (the default), each running instance counts separately.
 
 ## Assumptions
 

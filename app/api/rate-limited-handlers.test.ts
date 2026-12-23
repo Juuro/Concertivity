@@ -292,6 +292,17 @@ describe("/api/concerts/[id]", () => {
     expect(await res.json()).toEqual({ error: "Concert not found" })
   })
 
+  test("does not look up an invalid id", async () => {
+    for (const id of ["", "a".repeat(65)]) {
+      const res = await concertById.GET(request("/api/concerts/x"), {
+        params: Promise.resolve({ id }),
+      })
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: "Concert not found" })
+    }
+    expect(mocks.getConcertById).not.toHaveBeenCalled()
+  })
+
   test("needs a session to change one", async () => {
     mocks.session.mockResolvedValue(null)
     expect((await put({})).status).toBe(401)

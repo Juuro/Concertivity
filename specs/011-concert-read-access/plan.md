@@ -32,7 +32,7 @@
 |---|---|
 | I. Security, privacy, tenant isolation | Pass: this change closes a gap |
 | II. Data integrity | Pass: access rests on `UserConcert`, no migration |
-| III. Type-safe, server-first | Pass: response shape unchanged; `id` is only used as a bound query value |
+| III. Type-safe, server-first | Pass: response shape unchanged; `id` is validated with a Zod schema |
 | IV. UI | No UI change |
 | V. Scalable, stateless | Pass: uses the existing limit helper |
 | VI. External APIs | None |

@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   // No title, description or url here: each page's preview describes itself.
   openGraph: baseOpenGraph,
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
   },
 }
 

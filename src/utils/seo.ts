@@ -1,3 +1,5 @@
+import type { Metadata } from "next"
+
 const DEFAULT_SITE_URL = "https://concertivity.app"
 
 /** Origin of the public site: no trailing slash, scheme always present. */
@@ -23,4 +25,12 @@ export const baseOpenGraph = {
   type: "website",
   siteName: "Concertivity",
   locale: "en_US",
-} as const
+  images: [
+    {
+      url: "/og-default.png",
+      width: 1200,
+      height: 630,
+      alt: "Concertivity",
+    },
+  ],
+} satisfies Metadata["openGraph"]

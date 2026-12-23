@@ -1,6 +1,7 @@
 import { isValidElement, type ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 import type { TransformedConcert } from "@/lib/concerts/types"
+import { baseOpenGraph } from "@/utils/seo"
 import PublicProfilePage, { generateMetadata } from "./page"
 
 vi.mock("@/lib/prisma", () => ({
@@ -196,5 +197,25 @@ describe("public profile sections", () => {
 
     mocks.data.empty = false
     mocks.profile.name = "Alice"
+  })
+})
+
+describe("profile preview image", () => {
+  const images = async () =>
+    (
+      await generateMetadata({
+        params: Promise.resolve({ username: "alice" }),
+      })
+    ).openGraph?.images
+
+  it("uses the avatar when there is one", async () => {
+    mocks.profile.image = "https://avatars.githubusercontent.com/u/1"
+    expect(await images()).toEqual([{ url: mocks.profile.image }])
+    mocks.profile.image = null
+  })
+
+  it("falls back to the default image", async () => {
+    mocks.profile.image = null
+    expect(await images()).toEqual(baseOpenGraph.images)
   })
 })

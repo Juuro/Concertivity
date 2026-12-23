@@ -3,6 +3,7 @@ import Link from "next/link"
 import Layout from "../src/components/layout-client"
 import HeroBanner from "@/components/HeroBanner/heroBanner"
 import LandingFeatures from "@/components/landing/LandingFeatures"
+import LandingGuides from "@/components/landing/LandingGuides"
 import LandingPricingSection from "@/components/landing/LandingPricingSection"
 import StatisticsWidgetServer from "../src/components/StatisticsWidget/StatisticsWidgetServer"
 import StatCard from "@/components/StatCard/StatCard"
@@ -233,6 +234,8 @@ async function LandingPage() {
           )}
 
           <LandingFeatures />
+
+          <LandingGuides />
 
           <LandingPricingSection
             paywallEnabled={paywallEnabled}

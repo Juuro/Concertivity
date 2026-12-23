@@ -1,3 +1,5 @@
+> **Planning notes, not current product behaviour.** Kept for history. For what Concertivity does today, see [concertivity.app](https://concertivity.app/).
+
 # Plan: Improve Venue Search Quality with Fuzzy Matching
 
 ## Context

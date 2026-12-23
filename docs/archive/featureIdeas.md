@@ -1,3 +1,5 @@
+> **Planning notes, not current product behaviour.** Kept for history. For what Concertivity does today, see [concertivity.app](https://concertivity.app/).
+
 # AI Feature Ideas
 
 ## Concert Discovery & Recommendations

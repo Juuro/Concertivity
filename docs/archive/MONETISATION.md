@@ -1,3 +1,5 @@
+> **Planning notes, not current product behaviour.** Kept for history. For what Concertivity does today, see [concertivity.app](https://concertivity.app/).
+
 # Monetisation Analysis – concerts app
 
 > **Context**: This is a personal concert attendance tracker built with Next.js 15 + Contentful CMS. It is currently a read-only, statically generated portfolio site. The analysis below assumes the owner wants to evolve it into a multi-user SaaS product.

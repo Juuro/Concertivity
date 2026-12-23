@@ -60,7 +60,8 @@ next-env.d.ts
 .next/
 out/
 build
-public
+public/*
+!public/llms.txt
 .cache
 
 # Claude Code (local/user machine config)

@@ -3,15 +3,25 @@ import "../src/styles/layout.scss"
 import type { Metadata } from "next"
 import { Providers } from "./providers"
 import SessionAwareShell from "./SessionAwareShell"
+import { baseOpenGraph, siteUrl } from "@/utils/seo"
 
 export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
-  title: "Concertivity",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "Concertivity",
+    template: "%s | Concertivity",
+  },
   description:
-    "List of all concerts and festivals I've visited. Including pages for every band I ever saw.",
+    "Track every concert you've ever attended. Discover your top bands, favourite cities, and most active years — all in one place.",
   authors: [{ name: "@juuro" }],
   manifest: "/manifest.webmanifest",
+  // No title, description or url here: each page's preview describes itself.
+  openGraph: baseOpenGraph,
+  twitter: {
+    card: "summary",
+  },
 }
 
 export default function RootLayout({

@@ -4,7 +4,7 @@ import type { Metadata } from "next"
 import styles from "./revocation.module.scss"
 
 export const metadata: Metadata = {
-  title: "Right of Withdrawal (Revocation) | Concertivity",
+  title: "Right of Withdrawal (Revocation)",
   description:
     "Withdrawal instruction and right of withdrawal for Concertivity.",
 }

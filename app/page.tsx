@@ -21,11 +21,23 @@ import { isTrialOfferConfigured } from "@/lib/paddle/config"
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/utils/featureFlags"
 import { headers } from "next/headers"
 import type { Metadata } from "next"
+import { baseOpenGraph, siteUrl } from "@/utils/seo"
 import "./home.scss"
 
 export const metadata: Metadata = {
-  title: "Concertivity",
-  description: "Track your concert history.",
+  title: "Concertivity — Track your concert history",
+  description:
+    "Never forget a show. Log every concert, discover your patterns, and share your musical journey with Concertivity.",
+  alternates: {
+    canonical: siteUrl,
+  },
+  openGraph: {
+    ...baseOpenGraph,
+    title: "Concertivity — Track your concert history",
+    description:
+      "Never forget a show. Log every concert, discover your patterns, and share your musical journey with Concertivity.",
+    url: siteUrl,
+  },
 }
 
 interface HomePageProps {
@@ -158,9 +170,42 @@ async function LandingPage() {
   const stats = await getGlobalAppStats()
   const paywallEnabled = isFeatureEnabled(FEATURE_FLAGS.ENABLE_PAYWALL, false)
 
+  const websiteJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Concertivity",
+    url: siteUrl,
+    description:
+      "Track every concert you've ever attended. Discover your top bands, favourite cities, and most active years.",
+  }
+
+  const webAppJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: "Concertivity",
+    url: siteUrl,
+    applicationCategory: "EntertainmentApplication",
+    operatingSystem: "Web",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+    description:
+      "A personal concert-attendance tracker. Log every show, explore statistics, and share your musical journey.",
+  }
+
   return (
     <Layout>
       <main className="home-landing">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppJsonLd) }}
+        />
         <div className="container">
           <HeroBanner />
 

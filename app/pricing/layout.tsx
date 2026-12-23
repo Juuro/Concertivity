@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import type { ReactNode } from "react"
 
 export const metadata: Metadata = {
-  title: "Pricing | Concertivity",
+  title: "Pricing",
   description: "Superfan subscription plans for Concertivity.",
 }
 

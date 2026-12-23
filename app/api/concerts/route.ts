@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { auth, getSession } from "@/lib/auth"
+import { isBanActive } from "@/lib/ban"
 import { headers } from "next/headers"
 import { createConcert } from "@/lib/concerts/mutations/create"
 import { revalidateConcertCaches } from "@/lib/concerts/revalidate"
@@ -76,6 +77,8 @@ export async function GET(request: NextRequest) {
         isPublic: true,
         hideLocationPublic: true,
         hideCostPublic: true,
+        banned: true,
+        banExpires: true,
       },
     })
 
@@ -84,7 +87,7 @@ export async function GET(request: NextRequest) {
     const isOwner = !!target && session?.user.id === target.id
 
     // Same answer for missing and non-public users (no account enumeration).
-    if (!target || (!isOwner && !target.isPublic)) {
+    if (!target || (!isOwner && (!target.isPublic || isBanActive(target)))) {
       return NextResponse.json(
         { error: "User not found or not public" },
         { status: 404 }

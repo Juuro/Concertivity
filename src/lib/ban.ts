@@ -43,3 +43,12 @@ export async function checkUserBan(userId: string): Promise<BanStatus> {
     expiresAt: user.banExpires,
   }
 }
+
+/** True while a ban applies. An expired ban counts as lifted. */
+export function isBanActive(user: {
+  banned?: boolean | null
+  banExpires?: Date | null
+}): boolean {
+  if (!user.banned) return false
+  return !user.banExpires || user.banExpires > new Date()
+}

@@ -255,6 +255,29 @@ describe("GET /api/concerts: non-public and missing users", () => {
     expect(paginated).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ["permanent", null],
+    ["running", new Date("2999-01-01")],
+  ])("hides a public user with a %s ban", async (_label, banExpires) => {
+    findUnique.mockResolvedValue({ ...ALICE, banned: true, banExpires })
+
+    const r = await notFoundBody(`userId=${ALICE.id}`)
+
+    expect(r.status).toBe(404)
+    expect(paginated).not.toHaveBeenCalled()
+  })
+
+  it("shows a public user again once the ban has expired", async () => {
+    findUnique.mockResolvedValue({
+      ...ALICE,
+      banned: true,
+      banExpires: new Date("2000-01-01"),
+    })
+    paginated.mockResolvedValue(page(ALICE.id))
+
+    expect((await get(`userId=${ALICE.id}`)).status).toBe(200)
+  })
+
   it("gives another signed-in user the same 404", async () => {
     findUnique.mockResolvedValue(BOB)
 

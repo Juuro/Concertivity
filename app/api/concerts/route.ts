@@ -11,6 +11,7 @@ import { applyPublicProfilePrivacy } from "@/lib/concerts/public-privacy"
 import type { CreateConcertInput, ConcertFilters } from "@/lib/concerts/types"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { prisma } from "@/lib/prisma"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 const DEFAULT_LIMIT = 20
 const MAX_LIMIT = 100
@@ -24,6 +25,9 @@ function parseLimit(raw: string | null): number {
 }
 
 export async function GET(request: NextRequest) {
+  const limited = await enforceRateLimit(request, { group: "public-read" })
+  if (limited) return limited
+
   const searchParams = request.nextUrl.searchParams
   const cursor = searchParams.get("cursor") ?? undefined
   const limit = parseLimit(searchParams.get("limit"))
@@ -143,6 +147,12 @@ export async function POST(request: NextRequest) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
 
   try {
     const body = await request.json()

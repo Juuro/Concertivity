@@ -4,10 +4,10 @@ import React, { useState, useEffect, useRef, useCallback } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import ConcertCard from "../ConcertCard/concertCard"
 import ConcertCardSkeleton from "../ConcertCard/ConcertCardSkeleton"
-import { useToast } from "../Toast"
 import { useSession } from "@/lib/auth-client"
 import type { TransformedConcert } from "@/lib/concerts/types"
 import "./concertListInfinite.scss"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 
 interface ConcertListInfiniteProps {
   initialConcerts: TransformedConcert[]
@@ -38,7 +38,6 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
 }) => {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { showToast } = useToast()
   const { data: session } = useSession()
 
   // For public profile pages, enable edit buttons if the viewer owns the profile
@@ -59,6 +58,10 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
 
   const observerRef = useRef<IntersectionObserver | null>(null)
   const loadMoreRef = useRef<HTMLDivElement>(null)
+  // Set while a page could not be loaded. For the next page this also stops
+  // scrolling from retrying it: only the retry button does.
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [recentError, setRecentError] = useState<string | null>(null)
 
   // Build query string from filter params
   const buildQueryString = useCallback(
@@ -76,6 +79,7 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
   const loadMore = useCallback(async () => {
     if (loadingMore || loadingEarlier || !hasMore || !nextCursor) return
 
+    setLoadError(null)
     setLoadingMore(true)
     setRetryCount(0)
 
@@ -88,7 +92,17 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
         })
         const res = await fetch(`/api/concerts?${queryString}`)
 
-        if (!res.ok) throw new Error("Failed to fetch concerts")
+        if (!res.ok) {
+          const limited = rateLimitMessage(
+            res.status,
+            await res.json().catch(() => null)
+          )
+          if (limited) {
+            setLoadError(limited)
+            return
+          }
+          throw new Error("Failed to fetch concerts")
+        }
 
         const data = await res.json()
 
@@ -109,16 +123,8 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
           setRetryCount(1)
           await fetchWithRetry(1)
         } else {
-          // Second failure - show toast with manual retry
-          showToast({
-            message: "Failed to load more concerts",
-            type: "error",
-            action: {
-              label: "Retry",
-              onClick: () => loadMore(),
-            },
-            duration: 0, // Don't auto-dismiss
-          })
+          // Second failure - wait for a manual retry
+          setLoadError("Failed to load more concerts")
         }
       }
     }
@@ -132,7 +138,6 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
     loadingEarlier,
     router,
     searchParams,
-    showToast,
     buildQueryString,
   ])
 
@@ -143,6 +148,7 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
     const firstConcertId = concerts[0]?.id
     if (!firstConcertId) return
 
+    setRecentError(null)
     setLoadingEarlier(true)
 
     const fetchWithRetry = async (attempt: number): Promise<void> => {
@@ -154,7 +160,17 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
         })
         const res = await fetch(`/api/concerts?${queryString}`)
 
-        if (!res.ok) throw new Error("Failed to fetch concerts")
+        if (!res.ok) {
+          const limited = rateLimitMessage(
+            res.status,
+            await res.json().catch(() => null)
+          )
+          if (limited) {
+            setRecentError(limited)
+            return
+          }
+          throw new Error("Failed to fetch concerts")
+        }
 
         const data = await res.json()
 
@@ -176,15 +192,7 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
         if (attempt === 0) {
           await fetchWithRetry(1)
         } else {
-          showToast({
-            message: "Failed to load more recent concerts",
-            type: "error",
-            action: {
-              label: "Retry",
-              onClick: () => loadMoreRecent(),
-            },
-            duration: 0,
-          })
+          setRecentError("Failed to load more recent concerts")
         }
       }
     }
@@ -198,7 +206,6 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
     loadingMore,
     router,
     searchParams,
-    showToast,
     buildQueryString,
   ])
 
@@ -210,7 +217,8 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
           entries[0].isIntersecting &&
           hasMore &&
           !loadingMore &&
-          !loadingEarlier
+          !loadingEarlier &&
+          !loadError
         ) {
           loadMore()
         }
@@ -223,7 +231,7 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
     }
 
     return () => observerRef.current?.disconnect()
-  }, [loadMore, hasMore, loadingMore, loadingEarlier])
+  }, [loadMore, hasMore, loadingMore, loadingEarlier, loadError])
 
   // Re-observe when nextCursor changes
   useEffect(() => {
@@ -248,6 +256,19 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
             }
           >
             {loadingEarlier ? "Loading..." : "↑ Load more recent concerts"}
+          </button>
+        </div>
+      )}
+
+      {recentError && (
+        <div className="concert-list-infinite__refused" role="alert">
+          <p>{recentError}</p>
+          <button
+            type="button"
+            className="load-more-recent-btn"
+            onClick={loadMoreRecent}
+          >
+            Try again
           </button>
         </div>
       )}
@@ -283,6 +304,19 @@ const ConcertListInfinite: React.FC<ConcertListInfiniteProps> = ({
             <ConcertCardSkeleton key={`skeleton-more-${i}`} />
           ))}
         </ul>
+      )}
+
+      {loadError && (
+        <div className="concert-list-infinite__refused" role="alert">
+          <p>{loadError}</p>
+          <button
+            type="button"
+            className="load-more-recent-btn"
+            onClick={loadMore}
+          >
+            Try again
+          </button>
+        </div>
       )}
 
       {/* Intersection observer target */}

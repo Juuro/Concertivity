@@ -15,6 +15,7 @@ import Dialog from "@/components/Dialog/Dialog"
 import { getExportFilename } from "@/lib/export"
 import { SubscriptionSection } from "@/components/subscription/SubscriptionSection"
 import "./settings.scss"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 
 export default function SettingsPage() {
   const router = useRouter()
@@ -87,10 +88,13 @@ export default function SettingsPage() {
         showToast({ type: "success", message: "Settings saved successfully!" })
         router.refresh()
       } else {
-        const data = await res.json()
+        const data = await res.json().catch(() => null)
         showToast({
           type: "error",
-          message: data.error || "Failed to save settings",
+          message:
+            rateLimitMessage(res.status, data) ||
+            data?.error ||
+            "Failed to save settings",
         })
       }
     } catch (err) {
@@ -105,7 +109,12 @@ export default function SettingsPage() {
     try {
       const res = await fetch(`/api/user/export?format=${format}`)
       if (!res.ok) {
-        showToast({ type: "error", message: "Failed to export data" })
+        const data = await res.json().catch(() => null)
+        showToast({
+          type: "error",
+          message:
+            rateLimitMessage(res.status, data) || "Failed to export data",
+        })
         return
       }
       const blob = await res.blob()
@@ -134,10 +143,13 @@ export default function SettingsPage() {
         setIsDeleteDialogOpen(false)
         router.push("/")
       } else {
-        const data = await res.json()
+        const data = await res.json().catch(() => null)
         showToast({
           type: "error",
-          message: data.error || "Failed to delete account",
+          message:
+            rateLimitMessage(res.status, data) ||
+            data?.error ||
+            "Failed to delete account",
         })
       }
     } catch (err) {

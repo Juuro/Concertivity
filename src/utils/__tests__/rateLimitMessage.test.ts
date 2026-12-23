@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest"
-import { formatWait, formatWaitDe, parseRateLimited } from "../rateLimitMessage"
+import {
+  formatWait,
+  formatWaitDe,
+  parseRateLimited,
+  rateLimitMessage,
+} from "../rateLimitMessage"
 
 describe("parseRateLimited", () => {
   test("returns the wait for the unified 429", () => {
@@ -46,5 +51,24 @@ describe("formatWaitDe", () => {
     expect(formatWaitDe(60)).toBe("etwa 1 Minute")
     expect(formatWaitDe(900)).toBe("etwa 15 Minuten")
     expect(formatWaitDe(61)).toBe("etwa 2 Minuten")
+  })
+})
+
+describe("rateLimitMessage", () => {
+  test("wait sentence for a 429", () => {
+    expect(
+      rateLimitMessage(429, { error: "rate_limited", retryAfterSeconds: 60 })
+    ).toBe("Too many requests. Please wait about 1 minute and try again.")
+  })
+
+  test("plain sentence when the client address is unknown", () => {
+    expect(rateLimitMessage(400, { error: "client_address_unavailable" })).toBe(
+      "We couldn't check your request. Please try again later."
+    )
+  })
+
+  test("null for other responses", () => {
+    expect(rateLimitMessage(400, { error: "Invalid currency" })).toBeNull()
+    expect(rateLimitMessage(500, null)).toBeNull()
   })
 })

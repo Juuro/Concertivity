@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma"
 import { getArtistInfo } from "@/utils/lastfm"
 import { getArtistImageUrl, getArtistWebsiteUrl } from "@/utils/musicbrainz"
 import { validateWebsiteUrl } from "@/utils/validation"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 export async function GET(
   request: NextRequest,
@@ -18,6 +19,12 @@ export async function GET(
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "external-cost",
+    userId: session.user.id,
+  })
+  if (limited) return limited
 
   const { slug } = await params
 

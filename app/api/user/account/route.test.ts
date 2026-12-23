@@ -8,6 +8,9 @@ import {
 } from "@/lib/paddle/gdpr"
 import { DELETE } from "./route"
 
+vi.mock("@/lib/rate-limit", () => ({
+  enforceRateLimit: vi.fn(async () => null),
+}))
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/auth", () => ({
@@ -34,12 +37,14 @@ beforeEach(() => {
 describe("DELETE /api/user/account", () => {
   it("rejects unauthenticated requests", async () => {
     getSession.mockResolvedValue(null)
-    expect((await DELETE()).status).toBe(401)
+    expect(
+      (await DELETE(new Request("http://localhost/api/user/account"))).status
+    ).toBe(401)
     expect(erase).not.toHaveBeenCalled()
   })
 
   it("deletes the user after Paddle erasure", async () => {
-    const res = await DELETE()
+    const res = await DELETE(new Request("http://localhost/api/user/account"))
     expect(res.status).toBe(200)
     expect(erase).toHaveBeenCalledWith("user_1")
     expect(deleteUser).toHaveBeenCalledWith({ where: { id: "user_1" } })
@@ -47,14 +52,16 @@ describe("DELETE /api/user/account", () => {
 
   it("keeps the account and answers 502 when Paddle will not cancel", async () => {
     erase.mockRejectedValue(new PaddleCancelFailedError(new Error("5xx")))
-    const res = await DELETE()
+    const res = await DELETE(new Request("http://localhost/api/user/account"))
     expect(res.status).toBe(502)
     expect(deleteUser).not.toHaveBeenCalled()
   })
 
   it("answers 500 for other failures", async () => {
     erase.mockRejectedValue(new Error("db down"))
-    expect((await DELETE()).status).toBe(500)
+    expect(
+      (await DELETE(new Request("http://localhost/api/user/account"))).status
+    ).toBe(500)
     expect(deleteUser).not.toHaveBeenCalled()
   })
 })

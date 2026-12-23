@@ -8,6 +8,7 @@ import { getConcertById } from "@/lib/concerts/read"
 import { updateConcert } from "@/lib/concerts/mutations/update"
 import { deleteConcert } from "@/lib/concerts/mutations/delete"
 import { getOrCreateFestival } from "@/lib/festivals"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 export async function GET(
   request: NextRequest,
@@ -41,6 +42,12 @@ export async function PUT(
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
 
   const { id } = await params
 
@@ -105,6 +112,12 @@ export async function DELETE(
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
 
   const { id } = await params
 

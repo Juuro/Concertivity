@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { updateBand } from "@/lib/bands"
 import { validateWebsiteUrl } from "@/utils/validation"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 export async function PUT(
   request: NextRequest,
@@ -22,6 +23,12 @@ export async function PUT(
       { status: 403 }
     )
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
 
   const { slug } = await params
 

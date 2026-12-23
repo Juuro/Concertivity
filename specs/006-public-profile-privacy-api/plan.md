@@ -49,7 +49,7 @@ One deviation is accepted and tracked below. Everything else passes.
 
 | Deviation | Why accepted | Simpler alternative rejected because |
 |---|---|---|
-| No rate limit on `GET /api/concerts` (Principle V) | Pre-existing; this fix does not change request volume or cost | Adding rate limiting here would pull shared infrastructure into a privacy bug fix; it deserves its own spec |
+| ~~No rate limit on `GET /api/concerts` (Principle V)~~ **Closed by spec 009 (#454): `public-read`, 60/min per address** | Pre-existing; this fix does not change request volume or cost | Adding rate limiting here would pull shared infrastructure into a privacy bug fix; it deserves its own spec |
 
 **Post-design re-check**: Pass. The design adds one pure helper and no new dependencies.
 

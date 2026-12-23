@@ -4,6 +4,7 @@ import { useState } from "react"
 import { authClient } from "@/lib/auth-client"
 import Link from "next/link"
 import "./forgotPasswordForm.scss"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 
 export default function ForgotPasswordForm() {
   const [email, setEmail] = useState("")
@@ -17,11 +18,19 @@ export default function ForgotPasswordForm() {
     setIsLoading(true)
 
     try {
-      await authClient.requestPasswordReset({
+      const result = await authClient.requestPasswordReset({
         email,
         redirectTo: "/reset-password",
       })
-      setSent(true)
+      // Only a refusal is shown: other errors must not reveal whether the
+      // address has an account.
+      const limited =
+        result.error && rateLimitMessage(result.error.status, result.error)
+      if (limited) {
+        setError(limited)
+      } else {
+        setSent(true)
+      }
     } catch {
       setError("An unexpected error occurred")
     } finally {

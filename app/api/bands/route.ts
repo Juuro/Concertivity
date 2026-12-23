@@ -4,6 +4,8 @@ import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { createBand, enrichBandData, type CreateBandInput } from "@/lib/bands"
 import { slugify } from "@/utils/helpers"
+import { prisma } from "@/lib/prisma"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 export async function POST(request: NextRequest) {
   const session = await auth.api.getSession({
@@ -13,6 +15,14 @@ export async function POST(request: NextRequest) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
+
+  let slug = ""
 
   try {
     const body = await request.json()
@@ -25,7 +35,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Generate slug from name if not provided
-    const slug = body.slug || slugify(body.name)
+    slug = body.slug || slugify(body.name)
 
     const input: CreateBandInput = {
       name: body.name,
@@ -49,8 +59,15 @@ export async function POST(request: NextRequest) {
 
     // Handle unique constraint violation
     if (error.code === "P2002") {
+      // Lets the caller use the existing band instead.
+      const band = await prisma.band
+        .findUnique({
+          where: { slug },
+          select: { id: true, name: true, slug: true },
+        })
+        .catch(() => null)
       return NextResponse.json(
-        { error: "A band with this name/slug already exists" },
+        { error: "A band with this name/slug already exists", band },
         { status: 409 }
       )
     }

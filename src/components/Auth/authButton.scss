@@ -48,3 +48,9 @@
     }
   }
 }
+
+.auth-button__error {
+  color: variables.$color-danger;
+  font-size: variables.$font-size-body-sm;
+  margin: variables.$space-2 0 0;
+}

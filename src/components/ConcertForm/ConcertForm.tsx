@@ -11,6 +11,7 @@ import BandEditForm from "@/components/BandEditForm/BandEditForm"
 import Dialog from "@/components/Dialog/Dialog"
 import type { EnhancedVenueResult } from "@/types/photon"
 import "./concertForm.scss"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 
 interface Band {
   id: string
@@ -75,6 +76,8 @@ export default function ConcertForm({
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [refusedBand, setRefusedBand] = useState<{ name: string } | null>(null)
+  const [bandError, setBandError] = useState<string | null>(null)
   const [alreadyExistsEditPath, setAlreadyExistsEditPath] = useState<
     string | null
   >(null)
@@ -144,6 +147,10 @@ export default function ConcertForm({
         if (res.ok) {
           const data = await res.json()
           setFestivalResults(data)
+        } else {
+          // Suggestions for an earlier query must not stay selectable.
+          setFestivalResults([])
+          setFestivalHighlightedIndex(-1)
         }
       } catch (err) {
         console.error("Festival search error:", err)
@@ -160,6 +167,7 @@ export default function ConcertForm({
   }, [festivalResults])
 
   const handleAddBand = useCallback((band: Band) => {
+    setBandError(null)
     setSelectedBands((prev) => {
       if (prev.some((b) => b.bandId === band.id)) return prev
       return [
@@ -191,6 +199,7 @@ export default function ConcertForm({
   }, [])
 
   const doCreateBand = async (name: string) => {
+    setBandError(null)
     try {
       const res = await fetch("/api/bands", {
         method: "POST",
@@ -205,11 +214,23 @@ export default function ConcertForm({
           name: newBand.name,
           slug: newBand.slug,
         })
-      } else if (res.status === 409) {
-        setError("A band with this name already exists")
+      } else {
+        const data = await res.json().catch(() => null)
+        if (res.status === 409 && data?.band) {
+          handleAddBand(data.band)
+          return
+        }
+        setBandError(
+          rateLimitMessage(res.status, data) ||
+            "Could not add the band. Please try again."
+        )
+        // The field was cleared on selection: put the typed name back.
+        setRefusedBand({ name })
       }
     } catch (err) {
       console.error("Create band error:", err)
+      setBandError("Could not add the band. Please try again.")
+      setRefusedBand({ name })
     }
   }
 
@@ -392,7 +413,11 @@ export default function ConcertForm({
         setError(null)
       } else {
         const data = await res.json()
-        setError(data.error || "Failed to save concert")
+        setError(
+          rateLimitMessage(res.status, data) ||
+            data.error ||
+            "Failed to save concert"
+        )
       }
     } catch (err) {
       setError("An unexpected error occurred")
@@ -495,7 +520,10 @@ export default function ConcertForm({
         router.push("/")
         router.refresh()
       } else {
-        setError("Failed to delete concert")
+        const data = await res.json().catch(() => null)
+        setError(
+          rateLimitMessage(res.status, data) || "Failed to delete concert"
+        )
       }
     } catch (err) {
       setError("An unexpected error occurred")
@@ -578,12 +606,21 @@ export default function ConcertForm({
 
           <BandAutocomplete
             selectedBands={selectedBands}
-            onBandsChange={setSelectedBands}
+            onBandsChange={(bands) => {
+              setBandError(null)
+              setSelectedBands(bands)
+            }}
             onCreateBand={handleCreateBand}
+            restoredSearch={refusedBand}
             disabled={isSubmitting}
             isAdmin={isAdmin}
             onEditBand={setEditingBandSlug}
           />
+          {bandError && (
+            <p className="concert-form__band-error" role="alert">
+              {bandError}
+            </p>
+          )}
         </div>
 
         <div className="concert-form__section">

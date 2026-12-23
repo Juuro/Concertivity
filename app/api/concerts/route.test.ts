@@ -12,6 +12,9 @@ import { ConcertAlreadyExistsError } from "@/lib/concerts/errors"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { GET, POST } from "./route"
 
+vi.mock("@/lib/rate-limit", () => ({
+  enforceRateLimit: vi.fn(async () => null),
+}))
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/auth", () => ({

@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server"
+import { headers } from "next/headers"
 import { z } from "zod"
+import { getSession } from "@/lib/auth"
 import { searchBandsWithSuggestions } from "@/lib/bandSearchMerge"
 import type { BandSearchResponse } from "@/types/bandSearch"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 const DEFAULT_LIMIT = 10
 const MAX_LIMIT = 50
@@ -38,6 +41,18 @@ export async function GET(request: NextRequest) {
       externalUnavailable: false,
     })
   }
+
+  // Counted only once the query is long enough to reach a database or third
+  // party. The session is optional: it only decides whose allowance is used.
+  const session = await getSession(await headers())
+  const limited = await enforceRateLimit(request, {
+    group: "external-cost",
+    // Own, higher per-user limit: typing sends a request per pause.
+    scope: "band-search",
+    user: { max: 60, window: "60 s" },
+    userId: session?.user.id,
+  })
+  if (limited) return limited
 
   const response = await searchBandsWithSuggestions(query, limit)
   return NextResponse.json<BandSearchResponse>(response)

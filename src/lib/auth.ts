@@ -5,6 +5,7 @@ import { prisma } from "./prisma"
 import { sendVerificationEmail, sendPasswordResetEmail } from "./email"
 import { checkUserBan } from "./ban"
 import { userAdditionalFields } from "./auth-user-fields"
+import { betterAuthCustomRules } from "./rate-limit/authRules"
 
 function getBaseURL() {
   if (process.env.BETTER_AUTH_URL) return process.env.BETTER_AUTH_URL
@@ -36,6 +37,10 @@ export const auth = betterAuth({
       clientId: process.env.GITHUB_CLIENT_ID as string,
       clientSecret: process.env.GITHUB_CLIENT_SECRET as string,
     },
+  },
+  // These paths are limited in app/api/auth/[...all]/route.ts (spec 009).
+  rateLimit: {
+    customRules: betterAuthCustomRules,
   },
   plugins: [
     admin({

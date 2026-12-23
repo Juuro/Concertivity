@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { NextRequest } from "next/server"
 
 const { mockSearch } = vi.hoisted(() => ({ mockSearch: vi.fn() }))
+vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
+vi.mock("@/lib/auth", () => ({ getSession: vi.fn(async () => null) }))
+vi.mock("@/lib/rate-limit", () => ({
+  enforceRateLimit: vi.fn(async () => null),
+}))
 vi.mock("@/lib/bandSearchMerge", () => ({
   searchBandsWithSuggestions: mockSearch,
 }))

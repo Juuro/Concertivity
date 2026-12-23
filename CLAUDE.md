@@ -42,6 +42,15 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
 - Admin routes/actions require `session.user.role === "admin"`.
 - Public profile pages must return not found for users without public visibility.
 
+## Design System (Source of Truth for New UI/UX)
+
+- Concertivity design system: https://claude.ai/artifact/EogyCPp8xD977T8otPoFDM
+- Read it before any UI/UX addition (new component, page, form, dialog, chart, copy, icon): `mcp__claude-artifacts__read_file` with `path: "project/README.md"` (also `project/tokens.json`, `components/<Comp>/README.md`). If artifact tools are unavailable, say so; never guess token values.
+- Follow it for: semantic color tokens (no raw hex), Rubik type scale, 4-pt spacing, radii, motion, Lucide icons, voice/copy rules (sentence case, verb-first buttons), and the listed components (Button, Tag, TextField, Card, Dialog, Toast, etc.). Reuse a system component pattern before inventing one.
+- Map design tokens to SCSS variables in `src/styles/variables.scss`; keep SCSS-modules rule from Hard Rules. Token not yet in SCSS: add it there, do not hardcode.
+- Existing web UI is not yet migrated. Do not restyle untouched screens; use the system for new/changed UI and mention any conflict with legacy styles (`DESIGN.md` is legacy, system wins on conflict).
+- UI specs/plans (`.specify/`, `specs/`) must cite which system components/tokens they use.
+
 ## UI/UX & A11y Conventions
 
 - Use semantic HTML and visible focus states.
@@ -62,6 +71,9 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
   - `ENABLE_MUSICBRAINZ`
   - `ENABLE_EXTERNAL_BAND_SUGGEST`
   - `ENABLE_MAP_PAGE`
+  - `ENABLE_PAYWALL` (Paddle subscription billing: gates `/api/paddle/checkout`, `/api/paddle/subscription`, the `/pricing` Paddle lookups and the settings billing section. Off by default.)
+  - `ENABLE_CONCERT_AI_SEARCH` (AI "help me remember" backfill: Groq parse + Setlist.fm search; gates the inline panel on `/concerts/new` and the `/api/concerts/ai-search` + `/api/concerts/from-setlist` routes. Off by default. Sends user prose to Groq (US) — privacy-policy/sub-processor update required before production use.)
+  - `ENABLE_SHARED_RATE_LIMIT` (shared Upstash Redis store behind `enforceRateLimit()`. Off by default: routes then use per-instance in-memory limits. Stores a keyed hash of the client IP or the user id with a TTL. Privacy-policy/sub-processor update (PR #456) required before enabling in production.)
 - Do not bypass flags in UI or API logic.
 
 ## Animations
@@ -70,8 +82,38 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
 - Keep motion subtle and functional.
 - Ensure `prefers-reduced-motion` behavior remains respected.
 
+## Spec-Driven Work & Architecture Decisions
+
+- New features go through spec-kit: `/speckit-specify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-implement` (skills in `.claude/skills/speckit-*`, specs land under `.specify/`).
+- When a plan surfaces a decision with consequences beyond the feature at hand (schema/data-model shape, auth/session model, third-party integration boundary, cross-cutting convention), record it as an ADR in `docs/adr/` (`NNNN-title.md`, template at `docs/adr/template.md`). See `docs/adr/0001-record-architecture-decisions.md` for when/why.
+- Don't write an ADR for every feature — that's what the spec is for. ADRs are for decisions that outlive the feature.
+
 ## Screenshots / Visual Validation Workflow
 
 - Before `yarn dev`, check if a dev server is already running; do not start duplicates.
 - Use `node screenshot.mjs http://localhost:3000 ...` from project root.
 - Protected-route screenshots require local dev auth (`DEV_USER_EMAIL`, `/api/dev/login` flow).
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues (`Juuro/Concertivity`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

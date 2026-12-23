@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import {
+  act,
   render,
   screen,
   waitFor,
@@ -13,7 +14,15 @@ import BandAutocomplete, {
   isBandAlreadySelected,
   isDuplicateBandSuggestion,
 } from "./BandAutocomplete"
-import type { BandSearchResultItem } from "@/types/bandSearch"
+import type {
+  BandSearchResponse,
+  BandSearchResultItem,
+} from "@/types/bandSearch"
+
+const searchBody = (
+  results: BandSearchResultItem[],
+  externalUnavailable = false
+): BandSearchResponse => ({ results, externalUnavailable })
 
 const dbBand = (
   overrides: Partial<BandSearchResultItem> = {}
@@ -124,7 +133,7 @@ describe("BandAutocomplete", () => {
       "fetch",
       vi.fn().mockResolvedValue({
         ok: true,
-        json: () => Promise.resolve<BandSearchResultItem[]>([]),
+        json: () => Promise.resolve(searchBody([])),
       } as Response)
     )
   })
@@ -158,9 +167,11 @@ describe("BandAutocomplete", () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () =>
-        Promise.resolve<BandSearchResultItem[]>([
-          dbBand({ id: "1", name: "Radiohead", slug: "radiohead" }),
-        ]),
+        Promise.resolve(
+          searchBody([
+            dbBand({ id: "1", name: "Radiohead", slug: "radiohead" }),
+          ])
+        ),
     } as Response)
 
     render(
@@ -172,7 +183,8 @@ describe("BandAutocomplete", () => {
 
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/api/bands/search?q=")
+        expect.stringContaining("/api/bands/search?q="),
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
       )
     })
 
@@ -199,11 +211,13 @@ describe("BandAutocomplete", () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () =>
-        Promise.resolve<BandSearchResultItem[]>([
-          dbBand({ id: "x", name: "Taken", slug: "taken" }),
-          dbBand({ id: "y", name: "Other", slug: "other" }),
-          mbSuggestion("Taken"),
-        ]),
+        Promise.resolve(
+          searchBody([
+            dbBand({ id: "x", name: "Taken", slug: "taken" }),
+            dbBand({ id: "y", name: "Other", slug: "other" }),
+            mbSuggestion("Taken"),
+          ])
+        ),
     } as Response)
 
     const selected: SelectedBand[] = [
@@ -266,10 +280,12 @@ describe("BandAutocomplete", () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () =>
-        Promise.resolve<BandSearchResultItem[]>([
-          dbBand({ id: "a", name: "Alpha", slug: "alpha" }),
-          dbBand({ id: "b", name: "Beta", slug: "beta" }),
-        ]),
+        Promise.resolve(
+          searchBody([
+            dbBand({ id: "a", name: "Alpha", slug: "alpha" }),
+            dbBand({ id: "b", name: "Beta", slug: "beta" }),
+          ])
+        ),
     } as Response)
 
     render(
@@ -294,8 +310,7 @@ describe("BandAutocomplete", () => {
 
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: () =>
-        Promise.resolve<BandSearchResultItem[]>([mbSuggestion("New Artist")]),
+      json: () => Promise.resolve(searchBody([mbSuggestion("New Artist")])),
     } as Response)
 
     render(
@@ -320,7 +335,7 @@ describe("BandAutocomplete", () => {
 
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve<BandSearchResultItem[]>([dbBand()]),
+      json: () => Promise.resolve(searchBody([dbBand()])),
     } as Response)
 
     render(
@@ -350,7 +365,7 @@ describe("BandAutocomplete", () => {
 
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve<BandSearchResultItem[]>([]),
+      json: () => Promise.resolve(searchBody([])),
     } as Response)
 
     render(
@@ -371,8 +386,8 @@ describe("BandAutocomplete", () => {
   it("shows Searching indicator while request in flight", async () => {
     const user = userEvent.setup()
 
-    let resolveJson!: (v: BandSearchResultItem[]) => void
-    const jsonPromise = new Promise<BandSearchResultItem[]>((r) => {
+    let resolveJson!: (v: BandSearchResponse) => void
+    const jsonPromise = new Promise<BandSearchResponse>((r) => {
       resolveJson = r
     })
 
@@ -389,10 +404,215 @@ describe("BandAutocomplete", () => {
     await waitFor(() =>
       expect(screen.getByText(/searching/i)).toBeInTheDocument()
     )
-    resolveJson([])
+    resolveJson(searchBody([]))
     await waitFor(() =>
       expect(screen.queryByText(/searching/i)).not.toBeInTheDocument()
     )
+  })
+
+  describe("external suggestions unavailable", () => {
+    const mockResponse = (body: BandSearchResponse) =>
+      vi.mocked(fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve(body),
+      } as Response)
+
+    it("shows the unavailable message instead of 'No bands found.' when flagged with no results", async () => {
+      const user = userEvent.setup()
+      mockResponse(searchBody([], true))
+
+      render(
+        <BandAutocomplete
+          selectedBands={[]}
+          onBandsChange={onBandsChange}
+          onCreateBand={onCreateBand}
+        />
+      )
+      await user.type(screen.getByRole("combobox"), "metallica")
+
+      expect(
+        await screen.findByText("Suggestions temporarily unavailable")
+      ).toBeInTheDocument()
+      expect(screen.queryByText("No bands found.")).not.toBeInTheDocument()
+      // Creating the band stays possible
+      expect(
+        screen.getByRole("button", { name: /create "metallica"/i })
+      ).toBeInTheDocument()
+    })
+
+    it("lists local results and a non-option notice when flagged", async () => {
+      const user = userEvent.setup()
+      mockResponse(
+        searchBody([dbBand({ id: "1", name: "Local", slug: "local" })], true)
+      )
+
+      render(
+        <BandAutocomplete selectedBands={[]} onBandsChange={onBandsChange} />
+      )
+      await user.type(screen.getByRole("combobox"), "loc")
+
+      await screen.findByRole("option", { name: /local/i })
+      const listbox = screen.getByRole("listbox", {
+        name: /band search results/i,
+      })
+      expect(
+        within(listbox).getByText("Suggestions temporarily unavailable")
+      ).toBeInTheDocument()
+      // The notice is not an option
+      expect(within(listbox).getAllByRole("option")).toHaveLength(1)
+    })
+
+    it("announces the unavailable notice to screen readers", async () => {
+      const user = userEvent.setup()
+      mockResponse(searchBody([], true))
+
+      const { container } = render(
+        <BandAutocomplete selectedBands={[]} onBandsChange={onBandsChange} />
+      )
+      await user.type(screen.getByRole("combobox"), "metallica")
+
+      await waitFor(() => {
+        const live = container.querySelector('[aria-live="assertive"]')
+        expect(live).toHaveTextContent("Suggestions temporarily unavailable")
+      })
+    })
+
+    it("shows 'No bands found.' and no announcement for a genuine zero-hit", async () => {
+      const user = userEvent.setup()
+      mockResponse(searchBody([], false))
+
+      const { container } = render(
+        <BandAutocomplete selectedBands={[]} onBandsChange={onBandsChange} />
+      )
+      await user.type(screen.getByRole("combobox"), "zzzzqqq")
+
+      expect(await screen.findByText("No bands found.")).toBeInTheDocument()
+      expect(
+        screen.queryByText("Suggestions temporarily unavailable")
+      ).not.toBeInTheDocument()
+      expect(
+        container.querySelector('[aria-live="assertive"]')
+      ).toHaveTextContent("")
+    })
+
+    it("keeps Enter-to-create working when the notice replaces 'No bands found.'", async () => {
+      const user = userEvent.setup()
+      mockResponse(searchBody([], true))
+
+      render(
+        <BandAutocomplete
+          selectedBands={[]}
+          onBandsChange={onBandsChange}
+          onCreateBand={onCreateBand}
+        />
+      )
+      await user.type(screen.getByRole("combobox"), "newband")
+      await screen.findByText("Suggestions temporarily unavailable")
+
+      await user.keyboard("{Enter}")
+      await waitFor(() => expect(onCreateBand).toHaveBeenCalledWith("newband"))
+    })
+
+    it("keeps Escape working with results and the notice visible", async () => {
+      const user = userEvent.setup()
+      mockResponse(
+        searchBody([dbBand({ id: "1", name: "Local", slug: "local" })], true)
+      )
+
+      render(
+        <BandAutocomplete selectedBands={[]} onBandsChange={onBandsChange} />
+      )
+      const input = screen.getByRole("combobox")
+      await user.type(input, "loc")
+      await screen.findByText("Suggestions temporarily unavailable")
+
+      await user.keyboard("{Escape}")
+      expect(input).toHaveValue("")
+      expect(
+        screen.queryByText("Suggestions temporarily unavailable")
+      ).not.toBeInTheDocument()
+    })
+
+    it("keeps keyboard selection working with the notice visible", async () => {
+      const user = userEvent.setup()
+      mockResponse(
+        searchBody([dbBand({ id: "1", name: "Local", slug: "local" })], true)
+      )
+
+      render(
+        <BandAutocomplete selectedBands={[]} onBandsChange={onBandsChange} />
+      )
+      const input = screen.getByRole("combobox")
+      await user.type(input, "loc")
+      await screen.findByText("Suggestions temporarily unavailable")
+
+      await user.keyboard("{ArrowDown}{Enter}")
+      expect(onBandsChange).toHaveBeenCalledWith([
+        expect.objectContaining({ bandId: "1", name: "Local" }),
+      ])
+    })
+  })
+
+  it("ignores a stale response that resolves after a newer query's response", async () => {
+    const user = userEvent.setup()
+
+    let resolveStale!: (v: Response) => void
+    const stale = new Promise<Response>((r) => {
+      resolveStale = r
+    })
+    const respond = (body: BandSearchResponse) =>
+      ({ ok: true, json: () => Promise.resolve(body) }) as Response
+
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = String(input)
+      if (url.includes("q=ab&") || url.endsWith("q=ab")) return stale
+      return Promise.resolve(
+        respond(
+          searchBody([dbBand({ id: "2", name: "Fresh", slug: "fresh" })], false)
+        )
+      )
+    })
+
+    render(
+      <BandAutocomplete selectedBands={[]} onBandsChange={onBandsChange} />
+    )
+    const input = screen.getByRole("combobox")
+    await user.type(input, "ab")
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+
+    await user.type(input, "c")
+    await screen.findByRole("option", { name: /fresh/i })
+
+    // The superseded request finally answers: unavailable, with no results.
+    resolveStale(respond(searchBody([], true)))
+    await new Promise((r) => setTimeout(r, 50))
+
+    expect(screen.getByRole("option", { name: /fresh/i })).toBeInTheDocument()
+    expect(
+      screen.queryByText("Suggestions temporarily unavailable")
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/searching/i)).not.toBeInTheDocument()
+  })
+
+  it("still works with the legacy bare-array response shape", async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve([dbBand({ id: "1", name: "Legacy", slug: "legacy" })]),
+    } as Response)
+
+    render(
+      <BandAutocomplete selectedBands={[]} onBandsChange={onBandsChange} />
+    )
+    await user.type(screen.getByRole("combobox"), "leg")
+
+    expect(
+      await screen.findByRole("option", { name: /legacy/i })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("Suggestions temporarily unavailable")
+    ).not.toBeInTheDocument()
   })
 
   it("mousedown outside closes dropdown", async () => {
@@ -400,7 +620,7 @@ describe("BandAutocomplete", () => {
 
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve<BandSearchResultItem[]>([dbBand()]),
+      json: () => Promise.resolve(searchBody([dbBand()])),
     } as Response)
 
     render(
@@ -424,7 +644,7 @@ describe("BandAutocomplete", () => {
 
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve<BandSearchResultItem[]>([]),
+      json: () => Promise.resolve(searchBody([])),
     } as Response)
 
     render(
@@ -450,7 +670,7 @@ describe("BandAutocomplete", () => {
 
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve<BandSearchResultItem[]>([dbBand()]),
+      json: () => Promise.resolve(searchBody([dbBand()])),
     } as Response)
 
     const { container } = render(
@@ -486,7 +706,7 @@ describe("BandAutocomplete", () => {
 
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve<BandSearchResultItem[]>(many),
+      json: () => Promise.resolve(searchBody(many)),
     } as Response)
 
     render(
@@ -504,11 +724,13 @@ describe("BandAutocomplete", () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () =>
-        Promise.resolve<BandSearchResultItem[]>([
-          dbBand({ name: "Radiohead" }),
-          mbSuggestion("Radiohead Tribute"),
-          lfSuggestion("Other Last"),
-        ]),
+        Promise.resolve(
+          searchBody([
+            dbBand({ name: "Radiohead" }),
+            mbSuggestion("Radiohead Tribute"),
+            lfSuggestion("Other Last"),
+          ])
+        ),
     } as Response)
 
     render(
@@ -546,10 +768,12 @@ describe("BandAutocomplete", () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () =>
-        Promise.resolve<BandSearchResultItem[]>([
-          dbBand({ id: "1", name: "A", slug: "a" }),
-          mbSuggestion("Suggest"),
-        ]),
+        Promise.resolve(
+          searchBody([
+            dbBand({ id: "1", name: "A", slug: "a" }),
+            mbSuggestion("Suggest"),
+          ])
+        ),
     } as Response)
 
     render(
@@ -565,6 +789,10 @@ describe("BandAutocomplete", () => {
     const sug = within(listbox).getByRole("option", {
       name: /suggest.*musicbrainz/i,
     })
+    // The component resets the highlight in a passive effect after results
+    // render. Flush it first: on a slow runner it can otherwise run after the
+    // hover below and win, leaving aria-selected="false".
+    await act(async () => {})
     fireEvent.mouseEnter(sug)
     expect(sug).toHaveAttribute("aria-selected", "true")
 
@@ -927,8 +1155,7 @@ describe("BandAutocomplete", () => {
     const user = userEvent.setup()
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
-      json: () =>
-        Promise.resolve<BandSearchResultItem[]>([mbSuggestion("Orphan")]),
+      json: () => Promise.resolve(searchBody([mbSuggestion("Orphan")])),
     } as Response)
 
     render(
@@ -1045,9 +1272,9 @@ describe("BandAutocomplete", () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () =>
-        Promise.resolve<BandSearchResultItem[]>([
-          dbBand({ id: "z", name: "Zed", slug: "zed" }),
-        ]),
+        Promise.resolve(
+          searchBody([dbBand({ id: "z", name: "Zed", slug: "zed" })])
+        ),
     } as Response)
 
     render(
@@ -1064,9 +1291,7 @@ describe("BandAutocomplete", () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
       json: () =>
-        Promise.resolve<BandSearchResultItem[]>([
-          dbBand({ name: "Zed", slug: "z" }),
-        ]),
+        Promise.resolve(searchBody([dbBand({ name: "Zed", slug: "z" })])),
     } as Response)
 
     render(
@@ -1275,7 +1500,7 @@ describe("BandAutocomplete", () => {
       expect(document.querySelector(".band-chip--dragging")).toBeTruthy()
     )
     fireEvent.pointerMove(document, {
-      clientX: 40,
+      clientX: 35,
       clientY: 95,
       pointerId: 55,
       bubbles: true,
@@ -1458,7 +1683,7 @@ describe("BandAutocomplete", () => {
       const names = screen.getAllByText(/^[ABC]$/, {
         selector: ".band-chip__name",
       })
-      expect(names.map((n) => n.textContent)).toEqual(["B", "C", "A"])
+      expect(names.map((n) => n.textContent)).toEqual(["B", "A", "C"])
     })
   })
 

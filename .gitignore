@@ -56,6 +56,7 @@ typings/
 .env.local
 
 # Next.js files
+next-env.d.ts
 .next/
 out/
 build
@@ -64,6 +65,7 @@ public
 
 # Claude Code (local/user machine config)
 .claude/settings.local.json
+.claude/*.lock
 .claude/**/.temp/
 .claude/**/__pycache__/
 
@@ -92,3 +94,11 @@ yarn-error.log
 /temporary screenshots
 # Sentry Config File
 .env.sentry-build-plugin
+
+# CodeGraph index
+/.codegraph/
+
+# Local code inventory docs
+/API_CONTRACT.md
+/FEATURE_INVENTORY.md
+*.tsbuildinfo

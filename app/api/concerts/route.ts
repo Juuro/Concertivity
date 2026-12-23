@@ -1,58 +1,72 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { revalidateTag } from "next/cache"
-import { auth } from "@/lib/auth"
+import { z } from "zod"
+import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { createConcert } from "@/lib/concerts/mutations/create"
+import { revalidateConcertCaches } from "@/lib/concerts/revalidate"
 import { ConcertAlreadyExistsError } from "@/lib/concerts/errors"
 import { getConcertsPaginated } from "@/lib/concerts/pagination"
+import { applyPublicProfilePrivacy } from "@/lib/concerts/public-privacy"
 import type { CreateConcertInput, ConcertFilters } from "@/lib/concerts/types"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { prisma } from "@/lib/prisma"
-import type { GeocodingData } from "@/types/geocoding"
+
+const DEFAULT_LIMIT = 20
+const MAX_LIMIT = 100
+
+const targetParamSchema = z.string().trim().min(1).max(100).optional()
+
+function parseLimit(raw: string | null): number {
+  const parsed = parseInt(raw ?? "", 10)
+  if (!Number.isFinite(parsed)) return DEFAULT_LIMIT
+  return Math.min(Math.max(parsed, 1), MAX_LIMIT)
+}
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams
   const cursor = searchParams.get("cursor") ?? undefined
-  const limit = parseInt(searchParams.get("limit") || "20", 10)
+  const limit = parseLimit(searchParams.get("limit"))
   const direction = (searchParams.get("direction") || "forward") as
     | "forward"
     | "backward"
 
   // Extract filter parameters
   const userOnly = searchParams.get("userOnly") === "true"
-  const userId = searchParams.get("userId") ?? undefined
-  const username = searchParams.get("username") ?? undefined
   const bandSlug = searchParams.get("bandSlug") ?? undefined
   const yearParam = searchParams.get("year")
   const year = yearParam ? parseInt(yearParam, 10) : undefined
 
+  const usernameResult = targetParamSchema.safeParse(
+    searchParams.get("username") ?? undefined
+  )
+  const userIdResult = targetParamSchema.safeParse(
+    searchParams.get("userId") ?? undefined
+  )
+  if (!usernameResult.success || !userIdResult.success) {
+    return NextResponse.json({ error: "Invalid parameters" }, { status: 400 })
+  }
+  const username = usernameResult.data
+  const userId = userIdResult.data
+
   // Build filters object
   const filters: ConcertFilters = {}
 
-  // Handle userOnly (authenticated user's concerts)
+  // Resolve exactly one target user. Precedence: userOnly > username > userId.
+  // Privacy settings always belong to the user whose concerts are returned.
+  let privacy: { hideLocation: boolean; hideCost: boolean } | null = null
+
   if (userOnly) {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    })
+    const session = await getSession(await headers())
 
     if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
     filters.userId = session.user.id
-  }
-
-  // Handle username filter (convert to userId, requires public profile)
-  let publicProfileUser: {
-    id: string
-    isPublic: boolean
-    hideLocationPublic: boolean
-    hideCostPublic: boolean
-  } | null = null
-  if (username) {
-    publicProfileUser = await prisma.user.findUnique({
-      where: { username },
+  } else if (username || userId) {
+    const target = await prisma.user.findUnique({
+      where: username ? { username } : { id: userId },
       select: {
         id: true,
         isPublic: true,
@@ -61,21 +75,33 @@ export async function GET(request: NextRequest) {
       },
     })
 
-    if (!publicProfileUser || !publicProfileUser.isPublic) {
+    // Lookup failures degrade to an anonymous viewer instead of a 500.
+    const session = await getSession(await headers())
+    const isOwner = !!target && session?.user.id === target.id
+
+    // Same answer for missing and non-public users (no account enumeration).
+    if (!target || (!isOwner && !target.isPublic)) {
       return NextResponse.json(
         { error: "User not found or not public" },
         { status: 404 }
       )
     }
 
-    filters.userId = publicProfileUser.id
-    filters.isPublic = true
-  }
-
-  // Handle userId filter (for public profiles)
-  if (userId && !userOnly) {
-    filters.userId = userId
-    filters.isPublic = true
+    filters.userId = target.id
+    if (!isOwner) {
+      filters.isPublic = true
+      privacy = {
+        hideLocation: target.hideLocationPublic,
+        hideCost: target.hideCostPublic,
+      }
+    }
+  } else {
+    // No target user: an unscoped listing would expose concerts of non-public
+    // users. No consumer needs it, so require an explicit target.
+    return NextResponse.json(
+      { error: "A target user is required" },
+      { status: 400 }
+    )
   }
 
   // Handle bandSlug filter
@@ -83,35 +109,27 @@ export async function GET(request: NextRequest) {
     filters.bandSlug = bandSlug
   }
 
+  // With hidden location, city and year filters would let a viewer probe the
+  // blanked city and upcoming dates (e.g. looping over cities). Ignore them.
+  const locationHidden = privacy?.hideLocation === true
+
   // Handle year filter
-  if (year) {
+  if (year && !locationHidden) {
     filters.year = year
   }
 
   // Handle city filter
   const city = searchParams.get("city") ?? undefined
-  if (city) {
+  if (city && !locationHidden) {
     filters.city = city
   }
 
   // Fetch paginated results with filters
   const result = await getConcertsPaginated(cursor, limit, direction, filters)
 
-  // Strip hidden data from public profile responses (defense in depth)
-  if (publicProfileUser) {
-    const now = new Date()
-    result.items = result.items.map((item) => ({
-      ...item,
-      ...(publicProfileUser!.hideLocationPublic && {
-        venue: null,
-        city: { lat: 0, lon: 0 },
-        fields: {
-          geocoderAddressFields: { _normalized_city: "" } as GeocodingData,
-        },
-        ...(new Date(item.date) > now && { date: "" }),
-      }),
-      ...(publicProfileUser!.hideCostPublic && { cost: null }),
-    }))
+  // Another user's concerts: strip hidden data (single shared rule for every path)
+  if (privacy) {
+    result.items = applyPublicProfilePrivacy(result.items, privacy)
   }
 
   return NextResponse.json(result)
@@ -166,12 +184,7 @@ export async function POST(request: NextRequest) {
     const concert = await createConcert(input)
 
     // Revalidate statistics and user counts cache
-    revalidateTag("concert-statistics", "max")
-    revalidateTag("user-concert-statistics", "max")
-    revalidateTag(`user-concert-counts-${session.user.id}`, "max")
-    revalidateTag(`user-dashboard-counts-${session.user.id}`, "max")
-    revalidateTag(`user-unique-bands-${session.user.id}`, "max")
-    revalidateTag(`user-total-spent-${session.user.id}`, "max")
+    revalidateConcertCaches(session.user.id)
 
     return NextResponse.json(concert, { status: 201 })
   } catch (error) {

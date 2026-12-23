@@ -1,27 +1,40 @@
 name: Claude Code Review
 
+# Reviews every push to a non-draft pull request by a person along three separate axes and keeps one comment up to date:
+#   Correctness: will it break, crash, race, leak data or bypass tenancy/auth?
+#   Standards:   does it follow what this repo documents (CLAUDE.md, the constitution, ADRs)?
+#   Spec:        does it do what the originating issue and its feature spec asked, nothing more, nothing less?
+# The axes run as parallel sub-agents with fresh contexts and are reported side by side, never merged or reranked.
+#
+# This replaces the `code-review` plugin, which started background sub-agents and ended its turn before they finished,
+# so the run succeeded but never posted a comment. Pattern ported from Juuro/selfielapse.
+# Ask for an extra review at any time with an `@claude` comment (claude.yml).
+
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
-    # Optional: Only run on specific file changes
-    # paths:
-    #   - "src/**/*.ts"
-    #   - "src/**/*.tsx"
-    #   - "src/**/*.js"
-    #   - "src/**/*.jsx"
+    paths:
+      - "src/**"
+      - "app/**"
+      - "prisma/**"
+      - "proxy.ts"
+      - "package.json"
+
+# A new push replaces a review that is still running.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   claude-review:
-    # Optional: Filter by PR author
-    # if: |
-    #   github.event.pull_request.user.login == 'external-contributor' ||
-    #   github.event.pull_request.user.login == 'new-developer' ||
-    #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
-
+    # Bot PRs (Dependabot, release-please) and bot pushes are skipped: claude-code-action refuses non-human actors.
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.type != 'Bot' && github.event.sender.type != 'Bot' }}
     runs-on: ubuntu-latest
+    # A stuck review must not run for the default six hours.
+    timeout-minutes: 20
     permissions:
       contents: read
-      pull-requests: write
+      pull-requests: read
       issues: read
       id-token: write
 
@@ -29,15 +42,87 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          # Full history, so `git diff <base>...HEAD` and `git log` work for the sub-agents.
+          fetch-depth: 0
 
       - name: Run Claude Code Review
         id: claude-review
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: "https://github.com/anthropics/claude-code.git"
-          plugins: "code-review@claude-code-plugins"
-          prompt: "/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
-          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
-          # or https://code.claude.com/docs/en/cli-reference for available options
+          # One tracking comment that is updated on every push, instead of a new comment each time.
+          track_progress: true
+          use_sticky_comment: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            BASE BRANCH: ${{ github.event.pull_request.base.ref }}
+
+            Review this pull request along three axes. You cannot ask questions: where something is missing, say so and go on.
+
+            ## 1. Pin the change
+            Run `gh pr view ${{ github.event.pull_request.number }} --json title,body,state,isDraft,commits` and
+            `git diff origin/${{ github.event.pull_request.base.ref }}...HEAD --stat`. If the PR is closed or the diff is empty, stop.
+            Capture the diff command once: `git diff origin/${{ github.event.pull_request.base.ref }}...HEAD`
+            and the commit list: `git log origin/${{ github.event.pull_request.base.ref }}..HEAD --oneline`.
+            Files under specs/ and .specify/ document the feature. They are input for the Spec axis, not code to judge.
+
+            ## 2. Find the spec
+            In this order: issue references in the PR body and commit messages (`#123`, `Closes #45`), fetched with
+            `gh issue view <n> --comments` (the original issue and, if present, its "Agent Brief" comment, which is the
+            triaged requirement); then a feature folder under specs/ that matches the issue number, branch name or the files
+            this PR adds. If nothing is found, the Spec axis reports "no spec available" and the other two still run.
+
+            ## 3. Find the standards
+            CLAUDE.md (non-negotiable: Hard Rules, Security / Privacy Guardrails, Multi-Tenancy, CSP, Caching, Feature Flags),
+            .specify/memory/constitution.md, docs/adr/*, GLOSSARY.md if present, docs/agents/*, and README.md.
+            A documented repo rule always wins over the smell baseline below.
+
+            ## 4. Run three sub-agents in parallel, each with a fresh context
+            Run them in the foreground and wait for all three to return before step 5. Do not end your turn while any
+            sub-agent is still running. Give every sub-agent the diff command, the commit list, the PR title and description,
+            and the spec text and standards file list from steps 2 and 3, so none of them fetches those again. They may read
+            any file in the checkout and use `git`. Each reports in under 400 words. Tell every sub-agent: tools work, do not
+            test them, and call a tool only when needed.
+
+            Correctness sub-agent. Read the code around each change and its tests; do not judge the diff in isolation. Look for:
+            bugs and crashes; any mutating API route or server action without `auth.api.getSession()`; update/delete on user
+            data without a `userId`-scoped ownership check; unvalidated external input (Zod); sensitive server data in client
+            responses; non-public users exposed (`isPublic`); admin routes without `session.user.role === "admin"`;
+            concert create/update/delete flows that skip the `concert-statistics` tag revalidation; breaking the shared
+            headliner (`ConcertBand`) vs per-user support act (`UserConcert.supportingActIds`) split or building on deprecated
+            `Concert.userId` / `Concert.cost`; feature flags bypassed (`ENABLE_*`); races across async calls and double-submit
+            paths (including Paddle webhook / checkout sync idempotency); Prisma migrations that are not zero-downtime safe;
+            a behaviour change with no test; new third-party browser-side calls without a CSP update in `proxy.ts`;
+            new tracking cookies or non-essential client identifiers (flag GDPR/DSGVO consent).
+            For each finding give `path:line`, the concrete failing scenario (state or inputs, then what goes wrong) and a fix.
+            Drop anything you cannot trace to a concrete scenario.
+
+            Standards sub-agent. Report (a) every place the diff breaks a documented standard, citing file and rule, and
+            (b) baseline smells, each only as a judgement call named "possible X" with the quoted hunk. Report at most five,
+            only ones worth acting on, and skip any the code or its comments say is deliberate. Skip what lint, tsc or
+            tooling enforces. Check in particular: Yarn 4 only, strict TypeScript, absolute `@/*` imports, SCSS only (no
+            Tailwind, CSS-in-JS, inline styles or `!important`), `next/image`, animation tokens from `src/styles/variables.scss`
+            and `prefers-reduced-motion`, a11y rules (semantic HTML, `aria-hidden` on decorative icons, accessible names,
+            native `<dialog>`, Arrow/Enter/Escape on dropdowns), protected routes `force-dynamic`, and ADR-0002 (shared service
+            layer, no internal HTTP). Smell baseline, each as what it is, then the fix: Mysterious Name (rename); Duplicated
+            Code (extract the shared shape); Feature Envy (move the method to the data it uses); Data Clumps (bundle into one
+            type); Primitive Obsession (give the concept a small type); Repeated Switches (one shared map or polymorphism);
+            Shotgun Surgery (gather what changes together); Divergent Change (split by reason to change); Speculative
+            Generality (delete what the spec does not need); Message Chains (hide the walk); Middle Man (cut it).
+
+            Spec sub-agent. Report (a) requirements the spec asked for that are missing or partial, (b) behaviour in the diff
+            that was not asked for (scope creep), (c) requirements that look implemented but where the code looks wrong.
+            Quote the spec line for each finding. Treat tasks.md checkmarks and validation claims as claims: verify them
+            against the code and tests. Before reporting a missing test, read the test bodies and their setup, not just their
+            names. Where the code differs from the literal wording of the issue or its Agent Brief, report it as a deviation
+            unless the PR or the feature spec records why. If no spec was found, skip this sub-agent and say so.
+
+            ## 5. Report
+            Put the result in the tracking comment under `## Correctness`, `## Standards` and `## Spec`, verbatim or lightly
+            cleaned. Do not merge or rerank findings across axes. A smell is never an inline comment. Post a Correctness or
+            Standards finding that is a hard violation as an inline comment on its line, once per issue. End with one line:
+            findings per axis and the worst issue within each axis. If an axis has nothing, write "No findings" and list what it
+            read and checked. Say what could not be verified (builds, test runs, browser checks). Be short.
+          claude_args: >-
+            --max-turns 40 --allowedTools "mcp__github_inline_comment__create_inline_comment,Task,Agent,Bash(gh pr view:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"

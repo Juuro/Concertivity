@@ -3,6 +3,10 @@ import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import {
+  erasePaddleDataForUser,
+  PaddleCancelFailedError,
+} from "@/lib/paddle/gdpr"
 
 export async function DELETE() {
   const session = await auth.api.getSession({
@@ -16,8 +20,11 @@ export async function DELETE() {
   const userId = session.user.id
 
   try {
-    // Delete the user record; cascades handle sessions, accounts,
-    // adminActivities, and userConcerts automatically (onDelete: Cascade).
+    await erasePaddleDataForUser(userId)
+
+    // Delete the user record; cascades handle sessions, accounts, and
+    // userConcerts automatically (onDelete: Cascade). AdminActivity rows now
+    // use onDelete SetNull on userId so Paddle erasure audits are preserved.
     // Concert.createdById / updatedById and Band / Festival audit fields use
     // onDelete: SetNull, so shared data is preserved.
     // AppFeedback rows use onDelete: SetNull and stay for audit purposes.
@@ -37,6 +44,18 @@ export async function DELETE() {
       { status: 200 }
     )
   } catch (error) {
+    if (error instanceof PaddleCancelFailedError) {
+      // Nothing was deleted: the subscription could not be cancelled, so the
+      // account stays until the user retries.
+      Sentry.captureException(error)
+      return NextResponse.json(
+        {
+          error:
+            "Your subscription could not be cancelled right now, so your account was not deleted. Please try again shortly.",
+        },
+        { status: 502 }
+      )
+    }
     Sentry.captureException(error)
     console.error("Error deleting user account:", error)
     return NextResponse.json(

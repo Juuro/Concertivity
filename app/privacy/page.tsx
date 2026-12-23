@@ -19,7 +19,7 @@ export default function PrivacyPage() {
             This privacy policy explains how we collect, use, store, and protect
             your personal data when you use Concertivity. It complies with the
             EU General Data Protection Regulation (GDPR) and the German Federal
-            Data Protection Act (BDSG). Last updated: 14 March 2025 .
+            Data Protection Act (BDSG). Last updated: 22 December 2026.
           </p>
 
           <section aria-labelledby="controller-heading">
@@ -119,6 +119,16 @@ export default function PrivacyPage() {
                 reliability (Art. 6(1)(f) GDPR).
               </li>
               <li>
+                <strong>Rate limiting and abuse prevention:</strong> To limit
+                how often our API can be called, we count requests in a
+                short-lived counter. The counter is linked to your internal user
+                identifier or to a keyed hash of your IP address; we do not
+                store the IP address itself, your email, your name, or the
+                content of the request in it. <em>Legal basis:</em> Legitimate
+                interest in security, abuse prevention, and cost control (Art.
+                6(1)(f) GDPR).
+              </li>
+              <li>
                 <strong>Error and performance monitoring:</strong> We use a
                 third-party service (Sentry) to detect, diagnose and fix errors,
                 and to monitor application performance. When you are logged in
@@ -126,9 +136,44 @@ export default function PrivacyPage() {
                 name) may be included in error reports so we can associate
                 issues with accounts and fix them faster. You can turn off
                 inclusion of your identifier in error reports at any time in{" "}
-                <a href="/settings">Settings</a>. <em>Legal basis:</em>{" "}
-                Legitimate interest in service stability and quality (Art.
-                6(1)(f) GDPR).
+                <a href="/settings">Settings</a>. If an error occurs in your
+                session, Sentry may also record a session replay (a masked
+                recording of the page and your interactions leading up to the
+                error) so we can reproduce and fix the problem. Your browser
+                briefly keeps this recording in memory only. Nothing is sent to
+                Sentry unless an error occurs, and no replay is stored for
+                sessions without an error. The replay does not store any cookie
+                or other identifier on your device. The Settings option above
+                controls only the identifier; it does not turn off error replay.{" "}
+                <em>Legal basis:</em> Legitimate interest in service stability
+                and quality (Art. 6(1)(f) GDPR).
+              </li>
+              <li>
+                <strong>
+                  Concert memory search (&ldquo;Help me remember&rdquo;):
+                </strong>{" "}
+                When you use the optional search assistant on the add-concert
+                page, we process the free-text description you enter (for
+                example artist, city, venue, or approximate date) to suggest
+                matching public setlists. We send your description to our AI
+                provider (Groq) to extract structured search parameters and,
+                when several matches share the same place and time window, to
+                rank candidates by how well the headliner fits your description.
+                We query Setlist.fm with structured parameters derived from that
+                parsing (artist name, city, venue, year — not your full
+                description). When you add a suggested show, we fetch the
+                corresponding setlist details from Setlist.fm using its public
+                setlist identifier. Your description is processed only for the
+                search request and is not stored in our database. When a search
+                finds no matching setlists, we may send your description and the
+                structured parameters we derived to our error and performance
+                monitoring provider (Sentry, Functional Software Inc.) so we can
+                analyse how the assistant is used and improve it; this does not
+                apply to unexpected technical error reports from that service.
+                <em>Legal basis:</em> Contract performance (Art. 6(1)(b) GDPR)
+                for running the search; legitimate interest in improving the
+                optional assistant (Art. 6(1)(f) GDPR) for no-result analysis
+                sent to Sentry.
               </li>
             </ul>
           </section>
@@ -153,6 +198,22 @@ export default function PrivacyPage() {
                 may be stored in the EU or USA depending on configuration.
               </li>
               <li>
+                <strong>Rate limiting:</strong> Upstash, Inc. (USA) – stores our
+                request counters (hashed IP address or internal user ID, and a
+                request count) in a database in an EU region. As a US company,
+                Upstash may receive data in the USA; transfers are governed by
+                the EU-US Data Privacy Framework or Standard Contractual Clauses
+                under its{" "}
+                <a
+                  href="https://upstash.com/static/trust/dpa.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Data Processing Addendum
+                </a>{" "}
+                (Art. 28 GDPR).
+              </li>
+              <li>
                 <strong>Email:</strong> Resend Inc. – transactional emails
                 (verification, password reset). Resend processes data in the
                 USA; transfers are governed by Standard Contractual Clauses or
@@ -174,8 +235,10 @@ export default function PrivacyPage() {
                 (Sentry Inc. / Functional Software Inc.) – we send error reports
                 and performance data to Sentry. When you are logged in and have
                 not opted out in Settings, an internal user ID (no email) is
-                included so we can correlate errors with accounts. Data may be
-                processed in the USA; transfers are governed by Standard
+                included so we can correlate errors with accounts. Sentry also
+                processes session replay data, which is sent to Sentry only when
+                an error occurs (text and media are masked by default). Data may
+                be processed in the USA; transfers are governed by Standard
                 Contractual Clauses or the EU-US Data Privacy Framework. We have
                 a data processing agreement with Sentry in accordance with Art.
                 28 GDPR.
@@ -200,6 +263,51 @@ export default function PrivacyPage() {
                     third parties (e.g. OpenFreeMap); typically no personal data
                     is sent.
                   </li>
+                  <li>
+                    <strong>Concert memory search — Groq:</strong> Groq, Inc.
+                    (USA) — natural-language parsing and optional result ranking
+                    for the &ldquo;Help me remember&rdquo; assistant. We
+                    transmit the text you enter (and, for ranking, a list of
+                    candidate artist names from Setlist.fm). Groq processes this
+                    data solely to provide inference on our behalf under their{" "}
+                    <a
+                      href="https://console.groq.com/docs/legal/customer-data-processing-addendum"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Data Processing Addendum
+                    </a>{" "}
+                    (Art. 28 GDPR). Data may be processed in the USA; transfers
+                    are governed by Standard Contractual Clauses or the EU-US
+                    Data Privacy Framework. Further information:{" "}
+                    <a
+                      href="https://groq.com/privacy-policy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Groq Privacy Policy
+                    </a>
+                    .
+                  </li>
+                  <li>
+                    <strong>Concert memory search — Setlist.fm:</strong>{" "}
+                    Setlist.fm (Live Nation Entertainment, Inc., USA) — public
+                    concert and setlist lookup. We send structured search
+                    parameters derived from your description (for example artist
+                    name, city, venue, year) and, when you add a show, a
+                    Setlist.fm setlist identifier. We do not send your account
+                    email or name. Our server&apos;s IP address is visible to
+                    Setlist.fm as part of the API request. Their privacy policy
+                    applies:{" "}
+                    <a
+                      href="https://www.setlist.fm/help/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Setlist.fm Privacy Policy
+                    </a>
+                    .
+                  </li>
                 </ul>
               </li>
             </ul>
@@ -210,8 +318,9 @@ export default function PrivacyPage() {
               4. Transfers to Third Countries
             </h2>
             <p>
-              Some processors (e.g. Vercel, Resend, GitHub, Sentry) may process
-              data in the USA or other non‑EEA countries. We ensure appropriate
+              Some processors (e.g. Vercel, Upstash, Resend, GitHub, Sentry,
+              Groq, Setlist.fm / Live Nation Entertainment) may process data in
+              the USA or other non‑EEA countries. We ensure appropriate
               safeguards such as adequacy decisions, Standard Contractual
               Clauses, or the EU-US Data Privacy Framework where applicable, in
               addition to the data processing agreements mentioned above.
@@ -250,10 +359,28 @@ export default function PrivacyPage() {
                 security incidents or legal obligations.
               </li>
               <li>
+                <strong>Rate limit counters:</strong> Counting windows are 1 or
+                15 minutes long. Each counter is deleted automatically after at
+                most twice its window plus one second (about 31 minutes at the
+                longest).
+              </li>
+              <li>
                 <strong>Product feedback submissions:</strong> Stored until they
                 are no longer needed for handling your request and improving the
                 service, typically for up to 24 months, unless a shorter or
                 longer period is required for legal claims or compliance.
+              </li>
+              <li>
+                <strong>Concert memory search descriptions:</strong> Not stored
+                by Concertivity; processed only for the duration of the search
+                request. Groq may retain request data according to its own
+                settings and Data Processing Addendum.
+              </li>
+              <li>
+                <strong>Setlist.fm API responses:</strong> Cached in server
+                memory for up to 60 minutes to reduce API load; not linked to
+                your account unless you choose to add a matched concert to your
+                log.
               </li>
             </ul>
           </section>
@@ -264,7 +391,11 @@ export default function PrivacyPage() {
             <ul>
               <li>
                 <strong>Right of access (Art. 15):</strong> Obtain confirmation
-                as to whether we process your data and a copy of your data.
+                as to whether we process your data and a copy of your data. The
+                export in your settings includes your profile and account
+                status, concert history, subscription and recent billing events,
+                and the feedback you submitted. Internal triage notes that
+                admins add to feedback are not part of the export.
               </li>
               <li>
                 <strong>Right to rectification (Art. 16):</strong> Request
@@ -395,12 +526,30 @@ export default function PrivacyPage() {
               consent at any time in <a href="/settings">Settings</a>.
             </p>
             <p>
+              For paid <strong>Superfan</strong> subscriptions, payments and
+              subscription management are processed by{" "}
+              <strong>Paddle.com Market Ltd.</strong> as{" "}
+              <strong>merchant of record</strong>. Paddle receives the data
+              required to complete checkout, issue invoices, calculate and
+              collect applicable taxes, and provide customer billing support.
+              Paddle acts as a <strong>processor</strong> for this purpose on
+              our instructions. Their privacy policy is available at{" "}
+              <a
+                href="https://www.paddle.com/legal/privacy"
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                paddle.com/legal/privacy
+              </a>
+              .
+            </p>
+            <p>
               <strong>Legal basis:</strong> Consent (Art. 6(1)(a) GDPR and,
               where applicable, § 25 TTDSG for storage/access on your end
-              device). We do not activate PostHog analytics or session replay
-              before your consent. You may withdraw consent at any time for
-              future processing, without affecting processing performed before
-              withdrawal.
+              device). We do not activate PostHog analytics or PostHog session
+              replay before your consent. You may withdraw consent at any time
+              for future processing, without affecting processing performed
+              before withdrawal.
             </p>
             <p>
               The use of storage and similar technologies is carried out in

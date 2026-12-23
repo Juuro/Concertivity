@@ -4,6 +4,7 @@ import { admin } from "better-auth/plugins/admin"
 import { prisma } from "./prisma"
 import { sendVerificationEmail, sendPasswordResetEmail } from "./email"
 import { checkUserBan } from "./ban"
+import { userAdditionalFields } from "./auth-user-fields"
 
 function getBaseURL() {
   if (process.env.BETTER_AUTH_URL) return process.env.BETTER_AUTH_URL
@@ -66,57 +67,7 @@ export const auth = betterAuth({
     },
   },
   user: {
-    additionalFields: {
-      username: {
-        type: "string",
-        required: false,
-        unique: true,
-      },
-      isPublic: {
-        type: "boolean",
-        required: false,
-        defaultValue: false,
-      },
-      currency: {
-        type: "string",
-        required: false,
-        defaultValue: "EUR",
-      },
-      hideLocationPublic: {
-        type: "boolean",
-        required: false,
-        defaultValue: true,
-      },
-      hideCostPublic: {
-        type: "boolean",
-        required: false,
-        defaultValue: true,
-      },
-      includeUserIdInErrorReports: {
-        type: "boolean",
-        required: false,
-        defaultValue: true,
-      },
-      // Added by admin plugin, declared here for TypeScript inference
-      role: {
-        type: "string",
-        required: false,
-        defaultValue: "user",
-      },
-      banned: {
-        type: "boolean",
-        required: false,
-        defaultValue: false,
-      },
-      banReason: {
-        type: "string",
-        required: false,
-      },
-      banExpires: {
-        type: "date",
-        required: false,
-      },
-    },
+    additionalFields: userAdditionalFields,
   },
 })
 
@@ -135,6 +86,7 @@ interface ExtendedUserFields {
   banned?: boolean
   banReason?: string | null
   banExpires?: Date | null
+  paddleCustomerId?: string | null
 }
 
 // Extended session type including all custom user fields
@@ -142,10 +94,31 @@ export type Session = Omit<BaseSession, "user"> & {
   user: BaseSession["user"] & ExtendedUserFields
 }
 
+export type GetSessionOptions = {
+  /**
+   * Skip session refresh DB writes during read-only SSR checks.
+   * Reduces FAILED_TO_GET_SESSION errors from refresh races on serverless.
+   */
+  disableRefresh?: boolean
+}
+
 /**
- * Get session with proper typing for role field (added by admin plugin)
+ * Get session with proper typing for role field (added by admin plugin).
+ * Returns null when unauthenticated or when session lookup fails transiently.
  */
-export async function getSession(headers: Headers): Promise<Session | null> {
-  const session = await auth.api.getSession({ headers })
-  return session as Session | null
+export async function getSession(
+  headers: Headers,
+  options: GetSessionOptions = {}
+): Promise<Session | null> {
+  const { disableRefresh = true } = options
+
+  try {
+    const session = await auth.api.getSession({
+      headers,
+      ...(disableRefresh ? { query: { disableRefresh: true } } : {}),
+    })
+    return session as Session | null
+  } catch {
+    return null
+  }
 }

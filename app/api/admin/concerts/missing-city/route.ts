@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { pagingQuery } from "@/lib/validations/fields"
+import { parseQuery } from "@/lib/validations/request"
 
 export async function GET(request: NextRequest) {
   const session = await getSession(await headers())
@@ -16,8 +18,9 @@ export async function GET(request: NextRequest) {
   }
 
   const searchParams = request.nextUrl.searchParams
-  const limit = Math.min(parseInt(searchParams.get("limit") || "50"), 100)
-  const offset = parseInt(searchParams.get("offset") || "0")
+  const paging = parseQuery(searchParams, pagingQuery(50, 100))
+  if (!paging.ok) return paging.response
+  const { limit, offset } = paging.data
 
   try {
     const [concerts, total] = await Promise.all([

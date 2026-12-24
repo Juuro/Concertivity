@@ -6,6 +6,8 @@ import { createBand, enrichBandData, type CreateBandInput } from "@/lib/bands"
 import { slugify } from "@/utils/helpers"
 import { prisma } from "@/lib/prisma"
 import { enforceRateLimit } from "@/lib/rate-limit"
+import { createBandSchema } from "@/lib/validations/bands"
+import { parseBody } from "@/lib/validations/request"
 
 export async function POST(request: NextRequest) {
   const session = await auth.api.getSession({
@@ -22,31 +24,21 @@ export async function POST(request: NextRequest) {
   })
   if (limited) return limited
 
-  let slug = ""
-  let name = ""
+  const parsed = await parseBody(request, createBandSchema)
+  if (!parsed.ok) return parsed.response
+  const { name, websiteUrl, lastfmUrl, genres, bio } = parsed.data
+
+  // Generate slug from name if not provided
+  const slug = parsed.data.slug || slugify(name)
 
   try {
-    const body = await request.json()
-
-    if (!body.name) {
-      return NextResponse.json(
-        { error: "Band name is required" },
-        { status: 400 }
-      )
-    }
-
-    name = String(body.name).trim()
-
-    // Generate slug from name if not provided
-    slug = body.slug || slugify(body.name)
-
     const input: CreateBandInput = {
-      name: body.name,
+      name,
       slug,
-      websiteUrl: body.websiteUrl,
-      lastfmUrl: body.lastfmUrl,
-      genres: body.genres,
-      bio: body.bio,
+      websiteUrl: websiteUrl ?? undefined,
+      lastfmUrl: lastfmUrl ?? undefined,
+      genres: genres ?? undefined,
+      bio: bio ?? undefined,
       createdById: session.user.id,
     }
 

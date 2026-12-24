@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { idSchema } from "@/lib/validations/fields"
 import { feedbackGithubCreateSchema } from "@/lib/feedback/triage-schema"
 import { createFeedbackIssue } from "@/lib/github/feedback-issues"
 import { linkIssueToProjectV2 } from "@/lib/github/project-v2"
@@ -21,6 +22,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   }
 
   const { id } = await params
+  if (!idSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 })
+  }
 
   let body: unknown
   try {

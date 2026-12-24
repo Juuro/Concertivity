@@ -774,6 +774,7 @@ export default function BandAutocomplete({
           ref={inputRef}
           type="text"
           id="bandSearch"
+          maxLength={200}
           role="combobox"
           aria-expanded={isOpen}
           aria-controls="band-listbox"

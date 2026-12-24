@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { pagingQuery } from "@/lib/validations/fields"
+import { orphanBandsDeleteQuery } from "@/lib/validations/adminWrites"
+import { parseQuery } from "@/lib/validations/request"
 import { enforceRateLimit } from "@/lib/rate-limit"
 
 export async function GET(request: NextRequest) {
@@ -17,8 +20,9 @@ export async function GET(request: NextRequest) {
   }
 
   const searchParams = request.nextUrl.searchParams
-  const limit = Math.min(parseInt(searchParams.get("limit") || "50"), 100)
-  const offset = parseInt(searchParams.get("offset") || "0")
+  const paging = parseQuery(searchParams, pagingQuery(50, 100))
+  if (!paging.ok) return paging.response
+  const { limit, offset } = paging.data
 
   try {
     const [bands, total] = await Promise.all([
@@ -87,7 +91,12 @@ export async function DELETE(request: NextRequest) {
   })
   if (limited) return limited
 
-  const dryRun = request.nextUrl.searchParams.get("dryRun") === "true"
+  const parsed = parseQuery(
+    request.nextUrl.searchParams,
+    orphanBandsDeleteQuery
+  )
+  if (!parsed.ok) return parsed.response
+  const { dryRun } = parsed.data
 
   try {
     // Find all bands with zero linked concerts

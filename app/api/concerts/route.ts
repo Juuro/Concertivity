@@ -1,6 +1,5 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { z } from "zod"
 import { auth, getSession } from "@/lib/auth"
 import { isBanActive } from "@/lib/ban"
 import { headers } from "next/headers"
@@ -13,11 +12,14 @@ import type { CreateConcertInput, ConcertFilters } from "@/lib/concerts/types"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { prisma } from "@/lib/prisma"
 import { enforceRateLimit } from "@/lib/rate-limit"
+import { textSchema } from "@/lib/validations/fields"
+import { concertFiltersQuery } from "@/lib/validations/lists"
+import { parseQuery } from "@/lib/validations/request"
 
 const DEFAULT_LIMIT = 20
 const MAX_LIMIT = 100
 
-const targetParamSchema = z.string().trim().min(1).max(100).optional()
+const targetParamSchema = textSchema.trim().min(1).max(100).optional()
 
 function parseLimit(raw: string | null): number {
   const parsed = parseInt(raw ?? "", 10)
@@ -30,17 +32,15 @@ export async function GET(request: NextRequest) {
   if (limited) return limited
 
   const searchParams = request.nextUrl.searchParams
-  const cursor = searchParams.get("cursor") ?? undefined
   const limit = parseLimit(searchParams.get("limit"))
-  const direction = (searchParams.get("direction") || "forward") as
-    | "forward"
-    | "backward"
+
+  const parsed = parseQuery(searchParams, concertFiltersQuery)
+  if (!parsed.ok) return parsed.response
+  const { cursor, year, bandSlug, city } = parsed.data
+  const direction = parsed.data.direction ?? "forward"
 
   // Extract filter parameters
   const userOnly = searchParams.get("userOnly") === "true"
-  const bandSlug = searchParams.get("bandSlug") ?? undefined
-  const yearParam = searchParams.get("year")
-  const year = yearParam ? parseInt(yearParam, 10) : undefined
 
   const usernameResult = targetParamSchema.safeParse(
     searchParams.get("username") ?? undefined
@@ -126,7 +126,6 @@ export async function GET(request: NextRequest) {
   }
 
   // Handle city filter
-  const city = searchParams.get("city") ?? undefined
   if (city && !locationHidden) {
     filters.city = city
   }

@@ -4,6 +4,8 @@ import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { searchMusicBrainzEvent } from "@/utils/musicbrainz"
 import { enforceRateLimit } from "@/lib/rate-limit"
+import { nameCheckQuery } from "@/lib/validations/lists"
+import { parseQuery } from "@/lib/validations/request"
 
 export async function GET(request: NextRequest) {
   const session = await auth.api.getSession({
@@ -17,16 +19,9 @@ export async function GET(request: NextRequest) {
   const limited = await enforceRateLimit(request, { group: "public-read" })
   if (limited) return limited
 
-  const name = request.nextUrl.searchParams.get("name")
-
-  if (!name || name.trim().length < 2) {
-    return NextResponse.json(
-      { error: "Name parameter is required (min 2 characters)" },
-      { status: 400 }
-    )
-  }
-
-  const trimmedName = name.trim()
+  const parsed = parseQuery(request.nextUrl.searchParams, nameCheckQuery)
+  if (!parsed.ok) return parsed.response
+  const trimmedName = parsed.data.name
 
   try {
     const mbResult = await searchMusicBrainzEvent(trimmedName)

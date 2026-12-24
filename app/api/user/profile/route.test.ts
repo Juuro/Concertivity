@@ -1,0 +1,78 @@
+// @vitest-environment node
+import { NextRequest } from "next/server"
+import { beforeEach, describe, expect, test, vi } from "vitest"
+import { auth } from "@/lib/auth"
+import { PUT } from "./route"
+
+const db = vi.hoisted(() => ({
+  user: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
+}))
+
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
+vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
+vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }))
+vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }))
+vi.mock("@/lib/prisma", () => ({ prisma: db }))
+
+const put = (body: unknown) =>
+  PUT(
+    new NextRequest("http://localhost/api/user/profile", {
+      method: "PUT",
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    })
+  )
+
+const settings = {
+  username: "tool-fan",
+  isPublic: true,
+  currency: "EUR",
+  hideLocationPublic: true,
+  hideCostPublic: false,
+  includeUserIdInErrorReports: false,
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(auth.api.getSession).mockResolvedValue({
+    user: { id: "u1" },
+  } as never)
+  db.user.update.mockResolvedValue({ id: "u1" })
+})
+
+describe("PUT /api/user/profile input", () => {
+  test.each([
+    ["unreadable body", "{"],
+    ["an unknown currency", { currency: "XXX" }],
+    ["a bad username", { username: "Tool Fan" }],
+    ["a number as username", { username: 5 }],
+    ["a new long username", { username: "a".repeat(51) }],
+    ["a text switch", { isPublic: "false" }],
+    ["a null switch", { hideCostPublic: null }],
+  ])("refuses %s", async (_label, body) => {
+    expect((await put(body)).status).toBe(400)
+    expect(db.user.update).not.toHaveBeenCalled()
+  })
+
+  test("saves what the settings page sends", async () => {
+    expect((await put(settings)).status).toBe(200)
+    expect(db.user.update).toHaveBeenCalledWith({
+      where: { id: "u1" },
+      data: settings,
+    })
+  })
+
+  test("accepts an empty username as none", async () => {
+    await put({ ...settings, username: "" })
+    expect(db.user.update.mock.calls[0][0].data.username).toBeNull()
+  })
+
+  test("keeps a longer username that is already saved", async () => {
+    const username = "a".repeat(60)
+    db.user.findUnique.mockResolvedValue({ username })
+    expect((await put({ ...settings, username })).status).toBe(200)
+    expect(db.user.findUnique).toHaveBeenCalledWith({
+      where: { id: "u1" },
+      select: { username: true },
+    })
+  })
+})

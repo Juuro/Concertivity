@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { deleteBandQuery } from "@/lib/validations/adminWrites"
+import { idSchema } from "@/lib/validations/fields"
+import { parseQuery } from "@/lib/validations/request"
 
 export async function DELETE(
   request: NextRequest,
@@ -19,7 +22,12 @@ export async function DELETE(
   }
 
   const { id } = await params
-  const force = request.nextUrl.searchParams.get("force") === "true"
+  if (!idSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Band not found" }, { status: 404 })
+  }
+  const parsed = parseQuery(request.nextUrl.searchParams, deleteBandQuery)
+  if (!parsed.ok) return parsed.response
+  const { force } = parsed.data
 
   try {
     const band = await prisma.band.findUnique({

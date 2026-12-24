@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { pagingQuery } from "@/lib/validations/fields"
+import { parseBody, parseQuery } from "@/lib/validations/request"
+import { deleteFestivalsSchema } from "@/lib/validations/adminWrites"
 
 export async function GET(request: NextRequest) {
   const session = await getSession(await headers())
@@ -16,8 +19,9 @@ export async function GET(request: NextRequest) {
   }
 
   const searchParams = request.nextUrl.searchParams
-  const limit = Math.min(parseInt(searchParams.get("limit") || "50"), 100)
-  const offset = parseInt(searchParams.get("offset") || "0")
+  const paging = parseQuery(searchParams, pagingQuery(50, 100))
+  if (!paging.ok) return paging.response
+  const { limit, offset } = paging.data
 
   try {
     const [festivals, total] = await Promise.all([
@@ -82,30 +86,18 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    const body = await request.json().catch(() => ({}))
-    const { festivalIds } = body
+    const parsed = await parseBody(request, deleteFestivalsSchema)
+    if (!parsed.ok) return parsed.response
+    const { festivalIds } = parsed.data
 
-    // If specific IDs provided, delete those; otherwise delete all orphaned
-    let toDelete: { id: string; name: string }[]
-
-    if (Array.isArray(festivalIds) && festivalIds.length > 0) {
-      // Delete specific festivals (verify they're orphaned first)
-      toDelete = await prisma.festival.findMany({
-        where: {
-          id: { in: festivalIds },
-          concerts: { none: {} },
-        },
-        select: { id: true, name: true },
-      })
-    } else {
-      // Delete all orphaned festivals
-      toDelete = await prisma.festival.findMany({
-        where: {
-          concerts: { none: {} },
-        },
-        select: { id: true, name: true },
-      })
-    }
+    // Verify they are orphaned before deleting
+    const toDelete = await prisma.festival.findMany({
+      where: {
+        id: { in: festivalIds },
+        concerts: { none: {} },
+      },
+      select: { id: true, name: true },
+    })
 
     if (toDelete.length === 0) {
       return NextResponse.json({

@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { banUserSchema } from "@/lib/validations/ban"
+import { idSchema } from "@/lib/validations/fields"
+import { parseBody } from "@/lib/validations/request"
 
 // POST - Ban a user
 export async function POST(
@@ -26,10 +29,17 @@ export async function POST(
     return NextResponse.json({ error: "Cannot ban yourself" }, { status: 400 })
   }
 
-  try {
-    const body = await request.json().catch(() => ({}))
-    const { reason, expiresAt } = body
+  if (!idSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "User not found" }, { status: 404 })
+  }
 
+  // Stored as plain text; output escaping is React's job. Stripping tags with
+  // a regex is bypassable and gives a false sense of safety.
+  const parsed = await parseBody(request, banUserSchema, { allowEmpty: true })
+  if (!parsed.ok) return parsed.response
+  const { reason, expiresAt: banExpires } = parsed.data
+
+  try {
     const user = await prisma.user.findUnique({
       where: { id },
       select: { id: true, name: true, email: true, banned: true },
@@ -46,20 +56,13 @@ export async function POST(
       )
     }
 
-    // Stored as plain text; output escaping is React's job. Stripping tags with
-    // a regex is bypassable and gives a false sense of safety.
-    const sanitizedReason = reason ? String(reason).slice(0, 500) : null
-
-    // Parse expires date if provided
-    const banExpires = expiresAt ? new Date(expiresAt) : null
-
     // Update user and log activity
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id },
         data: {
           banned: true,
-          banReason: sanitizedReason,
+          banReason: reason,
           banExpires,
         },
       })
@@ -72,7 +75,7 @@ export async function POST(
           targetId: id,
           details: {
             userName: user.name || user.email,
-            reason: sanitizedReason,
+            reason,
             expiresAt: banExpires?.toISOString(),
           },
         },
@@ -86,7 +89,7 @@ export async function POST(
         name: user.name,
         email: user.email,
         banned: true,
-        banReason: sanitizedReason,
+        banReason: reason,
         banExpires,
       },
     })
@@ -113,6 +116,10 @@ export async function DELETE(
   }
 
   const { id } = await params
+
+  if (!idSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "User not found" }, { status: 404 })
+  }
 
   try {
     const user = await prisma.user.findUnique({

@@ -126,7 +126,7 @@
 
 - [X] T045 Search `app/api` for `request.json`, `searchParams` and `await params` and confirm every hit outside issue #473 is validated; record any gap in `specs/012-validate-api-inputs/tasks.md`
 - [X] T046 Run `yarn lint`, `yarn test` and `yarn build`; `app/api/rate-limit-rollout.test.ts` and `app/api/rate-limited-handlers.test.ts` must still pass
-- [ ] T047 Run the manual checks in `specs/012-validate-api-inputs/quickstart.md` (partly done: HTTP read and refusal checks passed against the local server; clicking through the screens is still open)
+- [X] T047 Run the manual checks in `specs/012-validate-api-inputs/quickstart.md` (HTTP read and refusal checks passed against the local server; the author clicked through the screens)
 - [X] T048 Write the pull request description, naming the two behavior changes (no "delete all" for festivals, ban expiry sent with time zone) and the scope beyond the triage brief on issue #389
 
 ## Dependencies

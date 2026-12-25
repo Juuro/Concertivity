@@ -2,7 +2,7 @@ import Link from "next/link"
 import "./verify-email.scss"
 
 export const metadata = {
-  title: "Email Verified | Concertivity",
+  title: "Email Verified",
   description: "Your email has been verified",
 }
 

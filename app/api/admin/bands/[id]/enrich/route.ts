@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { enrichBandSchema } from "@/lib/validations/adminWrites"
+import { idSchema } from "@/lib/validations/fields"
+import { parseBody } from "@/lib/validations/request"
 import { enrichBandData } from "@/lib/bands"
 import { after } from "next/server"
 
@@ -21,8 +24,14 @@ export async function POST(
   }
 
   const { id } = await params
-  const body = await request.json().catch(() => ({}))
-  const imageOnly = body.imageOnly === true
+  if (!idSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Band not found" }, { status: 404 })
+  }
+  const parsed = await parseBody(request, enrichBandSchema, {
+    allowEmpty: true,
+  })
+  if (!parsed.ok) return parsed.response
+  const { imageOnly } = parsed.data
 
   try {
     const band = await prisma.band.findUnique({

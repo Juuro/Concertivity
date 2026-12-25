@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { bulkGeocodeSchema } from "@/lib/validations/adminWrites"
+import { parseBody } from "@/lib/validations/request"
 import { getGeocodingData } from "@/utils/data"
 import { after } from "next/server"
 
@@ -21,15 +23,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = await request.json()
-    const { concertIds } = body
-
-    if (!Array.isArray(concertIds) || concertIds.length === 0) {
-      return NextResponse.json(
-        { error: "concertIds must be a non-empty array" },
-        { status: 400 }
-      )
-    }
+    const parsed = await parseBody(request, bulkGeocodeSchema)
+    if (!parsed.ok) return parsed.response
+    const { concertIds } = parsed.data
 
     // Limit the number of concerts per request
     const limitedIds = concertIds.slice(0, MAX_CONCERTS_PER_REQUEST)

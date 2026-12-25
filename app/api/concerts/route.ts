@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { z } from "zod"
 import { auth, getSession } from "@/lib/auth"
+import { isBanActive } from "@/lib/ban"
 import { headers } from "next/headers"
 import { createConcert } from "@/lib/concerts/mutations/create"
 import { revalidateConcertCaches } from "@/lib/concerts/revalidate"
@@ -11,11 +11,15 @@ import { applyPublicProfilePrivacy } from "@/lib/concerts/public-privacy"
 import type { CreateConcertInput, ConcertFilters } from "@/lib/concerts/types"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { prisma } from "@/lib/prisma"
+import { enforceRateLimit } from "@/lib/rate-limit"
+import { textSchema } from "@/lib/validations/fields"
+import { concertFiltersQuery } from "@/lib/validations/lists"
+import { parseQuery } from "@/lib/validations/request"
 
 const DEFAULT_LIMIT = 20
 const MAX_LIMIT = 100
 
-const targetParamSchema = z.string().trim().min(1).max(100).optional()
+const targetParamSchema = textSchema.trim().min(1).max(100).optional()
 
 function parseLimit(raw: string | null): number {
   const parsed = parseInt(raw ?? "", 10)
@@ -24,18 +28,19 @@ function parseLimit(raw: string | null): number {
 }
 
 export async function GET(request: NextRequest) {
+  const limited = await enforceRateLimit(request, { group: "public-read" })
+  if (limited) return limited
+
   const searchParams = request.nextUrl.searchParams
-  const cursor = searchParams.get("cursor") ?? undefined
   const limit = parseLimit(searchParams.get("limit"))
-  const direction = (searchParams.get("direction") || "forward") as
-    | "forward"
-    | "backward"
+
+  const parsed = parseQuery(searchParams, concertFiltersQuery)
+  if (!parsed.ok) return parsed.response
+  const { cursor, year, bandSlug, city } = parsed.data
+  const direction = parsed.data.direction ?? "forward"
 
   // Extract filter parameters
   const userOnly = searchParams.get("userOnly") === "true"
-  const bandSlug = searchParams.get("bandSlug") ?? undefined
-  const yearParam = searchParams.get("year")
-  const year = yearParam ? parseInt(yearParam, 10) : undefined
 
   const usernameResult = targetParamSchema.safeParse(
     searchParams.get("username") ?? undefined
@@ -72,6 +77,8 @@ export async function GET(request: NextRequest) {
         isPublic: true,
         hideLocationPublic: true,
         hideCostPublic: true,
+        banned: true,
+        banExpires: true,
       },
     })
 
@@ -80,7 +87,7 @@ export async function GET(request: NextRequest) {
     const isOwner = !!target && session?.user.id === target.id
 
     // Same answer for missing and non-public users (no account enumeration).
-    if (!target || (!isOwner && !target.isPublic)) {
+    if (!target || (!isOwner && (!target.isPublic || isBanActive(target)))) {
       return NextResponse.json(
         { error: "User not found or not public" },
         { status: 404 }
@@ -119,7 +126,6 @@ export async function GET(request: NextRequest) {
   }
 
   // Handle city filter
-  const city = searchParams.get("city") ?? undefined
   if (city && !locationHidden) {
     filters.city = city
   }
@@ -143,6 +149,12 @@ export async function POST(request: NextRequest) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
 
   try {
     const body = await request.json()

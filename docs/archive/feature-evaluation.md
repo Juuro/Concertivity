@@ -1,3 +1,5 @@
+> **Planning notes, not current product behaviour.** Kept for history. For what Concertivity does today, see [concertivity.app](https://concertivity.app/).
+
 # End-user Feature Evaluation
 
 | Feature                                      | Core Delight                    | Cost to You              | Upgrade Trigger           | Competitor Benchmark          | **Suggested Tier**                |

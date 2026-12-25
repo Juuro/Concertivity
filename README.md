@@ -4,6 +4,16 @@ Track every concert you've been to. Next.js App Router frontend with Prisma/Post
 
 Repository: [github.com/Juuro/Concertivity](https://github.com/Juuro/Concertivity)
 
+Live app: [concertivity.app](https://concertivity.app/)
+
+## What is free, what is paid
+
+Free, with no credit card needed: signing up, unlimited concert logging, the map, statistics, band pages and public profiles.
+
+Paid: Superfan is an optional paid tier that is not on sale yet. None of the features above require it.
+
+Files in `docs/archive/` are old planning notes and do not describe the product.
+
 ## Getting Started
 
 ### Prerequisites

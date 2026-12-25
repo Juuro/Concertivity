@@ -4,6 +4,8 @@ import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
+import { mergeBandsSchema } from "@/lib/validations/adminWrites"
+import { parseBody } from "@/lib/validations/request"
 
 export async function POST(request: NextRequest) {
   const session = await getSession(await headers())
@@ -17,15 +19,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = await request.json()
-    const { sourceId, targetId } = body
-
-    if (!sourceId || !targetId) {
-      return NextResponse.json(
-        { error: "sourceId and targetId are required" },
-        { status: 400 }
-      )
-    }
+    const parsed = await parseBody(request, mergeBandsSchema)
+    if (!parsed.ok) return parsed.response
+    const { sourceId, targetId } = parsed.data
 
     if (sourceId === targetId) {
       return NextResponse.json(

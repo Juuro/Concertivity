@@ -5,6 +5,7 @@ import { signIn } from "@/lib/auth-client"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import "./emailSignInForm.scss"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 
 interface EmailSignInFormProps {
   callbackUrl?: string
@@ -27,7 +28,11 @@ export default function EmailSignInForm({
     try {
       const result = await signIn.email({ email, password })
       if (result.error) {
-        setError(result.error.message || "Invalid email or password")
+        setError(
+          rateLimitMessage(result.error.status, result.error) ||
+            result.error.message ||
+            "Invalid email or password"
+        )
       } else {
         router.push(callbackUrl)
       }

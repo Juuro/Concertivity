@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { idSchema } from "@/lib/validations/fields"
 import { getGeocodingData } from "@/utils/data"
 
 export async function POST(
@@ -20,6 +21,9 @@ export async function POST(
   }
 
   const { id } = await params
+  if (!idSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Concert not found" }, { status: 404 })
+  }
 
   try {
     const concert = await prisma.concert.findUnique({

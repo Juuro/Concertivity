@@ -1,11 +1,13 @@
 import React from "react"
 import Layout from "@/components/layout-client"
 import type { Metadata } from "next"
+import { siteUrl } from "@/utils/seo"
 import styles from "./terms.module.scss"
 
 export const metadata: Metadata = {
-  title: "Terms and Conditions | Concertivity",
+  title: "Terms and Conditions",
   description: "Terms and Conditions for Concertivity.",
+  alternates: { canonical: `${siteUrl}/terms` },
 }
 
 export default function TermsPage() {

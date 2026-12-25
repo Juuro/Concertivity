@@ -12,6 +12,9 @@ import { ConcertAlreadyExistsError } from "@/lib/concerts/errors"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { GET, POST } from "./route"
 
+vi.mock("@/lib/rate-limit", () => ({
+  enforceRateLimit: vi.fn(async () => null),
+}))
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/auth", () => ({
@@ -250,6 +253,29 @@ describe("GET /api/concerts: non-public and missing users", () => {
       expect(r.body).toEqual({ error: "User not found or not public" })
     }
     expect(paginated).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["permanent", null],
+    ["running", new Date("2999-01-01")],
+  ])("hides a public user with a %s ban", async (_label, banExpires) => {
+    findUnique.mockResolvedValue({ ...ALICE, banned: true, banExpires })
+
+    const r = await notFoundBody(`userId=${ALICE.id}`)
+
+    expect(r.status).toBe(404)
+    expect(paginated).not.toHaveBeenCalled()
+  })
+
+  it("shows a public user again once the ban has expired", async () => {
+    findUnique.mockResolvedValue({
+      ...ALICE,
+      banned: true,
+      banExpires: new Date("2000-01-01"),
+    })
+    paginated.mockResolvedValue(page(ALICE.id))
+
+    expect((await get(`userId=${ALICE.id}`)).status).toBe(200)
   })
 
   it("gives another signed-in user the same 404", async () => {
@@ -492,4 +518,58 @@ describe("POST /api/concerts", () => {
     expect(await res.json()).toEqual({ error: "Failed to create concert" })
     expect(Sentry.captureException).toHaveBeenCalledWith(boom)
   })
+})
+
+describe("GET /api/concerts query values", () => {
+  const get = (query: string) =>
+    GET(new NextRequest(`http://localhost/api/concerts?userOnly=true&${query}`))
+
+  beforeEach(() => {
+    helperGetSession.mockResolvedValue({ user: { id: "u1" } } as never)
+    paginated.mockReset()
+    paginated.mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+    } as never)
+  })
+
+  it.each([
+    "direction=sideways",
+    "year=20",
+    "year=abcd",
+    "cursor=",
+    `cursor=${"a".repeat(65)}`,
+    `bandSlug=${"a".repeat(401)}`,
+    `city=${"a".repeat(201)}`,
+    "city=a%00",
+    "username=a%00",
+    "userId=a%00",
+  ])("refuses %s", async (query) => {
+    expect((await get(query)).status).toBe(400)
+    expect(paginated).not.toHaveBeenCalled()
+  })
+
+  it("treats empty filters as absent", async () => {
+    expect((await get("direction=&year=&bandSlug=&city=")).status).toBe(200)
+    expect(paginated).toHaveBeenCalledWith(undefined, 20, "forward", {
+      userId: "u1",
+    })
+  })
+
+  it.each(["forward", "backward"])(
+    "accepts the %s scroll request",
+    async (direction) => {
+      const res = await get(
+        `cursor=clx1&limit=20&direction=${direction}&year=2024&city=Berlin&bandSlug=tool`
+      )
+      expect(res.status).toBe(200)
+      expect(paginated).toHaveBeenCalledWith("clx1", 20, direction, {
+        userId: "u1",
+        year: 2024,
+        city: "Berlin",
+        bandSlug: "tool",
+      })
+    }
+  )
 })

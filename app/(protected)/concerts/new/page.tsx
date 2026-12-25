@@ -8,7 +8,7 @@ import { isFeatureEnabled, FEATURE_FLAGS } from "@/utils/featureFlags"
 import "./new-concert.scss"
 
 export const metadata = {
-  title: "Add Concert | Concertivity",
+  title: "Add Concert",
   description: "Add a new concert to your collection",
 }
 

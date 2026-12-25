@@ -1,0 +1,22 @@
+@use "./variables.scss";
+
+/* Link that looks like a design system card. */
+@mixin link-card {
+  background: variables.$color-surface;
+  border: 1px solid variables.$color-border;
+  border-radius: variables.$radius-lg;
+  color: variables.$color-accent-text;
+  padding: variables.$space-4;
+  text-decoration: none;
+
+  // The global `a:hover` colour is more specific, so it is set again here.
+  &:hover {
+    color: variables.$color-accent-text;
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid variables.$color-focus-ring;
+    outline-offset: 2px;
+  }
+}

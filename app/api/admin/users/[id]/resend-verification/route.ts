@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { idSchema } from "@/lib/validations/fields"
 
 export async function POST(
   _request: NextRequest,
@@ -19,6 +20,9 @@ export async function POST(
   }
 
   const { id } = await params
+  if (!idSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "User not found" }, { status: 404 })
+  }
 
   try {
     const user = await prisma.user.findUnique({

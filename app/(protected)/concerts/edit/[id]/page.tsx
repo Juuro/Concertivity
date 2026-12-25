@@ -7,7 +7,7 @@ import { ConcertForm } from "@/components/ConcertForm"
 import "./edit-concert.scss"
 
 export const metadata = {
-  title: "Edit Concert | Concertivity",
+  title: "Edit Concert",
   description: "Edit concert details",
 }
 

@@ -3,7 +3,10 @@ import { NextRequest, NextResponse } from "next/server"
 import { getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { updateBand } from "@/lib/bands"
-import { validateWebsiteUrl } from "@/utils/validation"
+import { enforceRateLimit } from "@/lib/rate-limit"
+import { updateBandSchema } from "@/lib/validations/bands"
+import { slugParamSchema } from "@/lib/validations/fields"
+import { parseBody } from "@/lib/validations/request"
 
 export async function PUT(
   request: NextRequest,
@@ -23,53 +26,26 @@ export async function PUT(
     )
   }
 
-  const { slug } = await params
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
+
+  const slug = slugParamSchema.safeParse((await params).slug)
+  if (!slug.success) {
+    return NextResponse.json({ error: "Band not found" }, { status: 404 })
+  }
+
+  const parsed = await parseBody(request, updateBandSchema)
+  if (!parsed.ok) return parsed.response
+  const { name, websiteUrl, imageUrl } = parsed.data
 
   try {
-    const body = await request.json()
-
-    // Validate websiteUrl if provided
-    if (body.websiteUrl !== undefined) {
-      if (body.websiteUrl === "" || body.websiteUrl === null) {
-        body.websiteUrl = null // Allow clearing
-      } else {
-        const validatedUrl = validateWebsiteUrl(body.websiteUrl)
-        if (!validatedUrl) {
-          return NextResponse.json(
-            {
-              error:
-                "Invalid website URL. Must be a valid http:// or https:// URL.",
-            },
-            { status: 400 }
-          )
-        }
-        body.websiteUrl = validatedUrl
-      }
-    }
-
-    // Validate imageUrl if provided
-    if (body.imageUrl !== undefined) {
-      if (body.imageUrl === "" || body.imageUrl === null) {
-        body.imageUrl = null // Allow clearing
-      } else {
-        const validatedUrl = validateWebsiteUrl(body.imageUrl)
-        if (!validatedUrl) {
-          return NextResponse.json(
-            {
-              error:
-                "Invalid image URL. Must be a valid http:// or https:// URL.",
-            },
-            { status: 400 }
-          )
-        }
-        body.imageUrl = validatedUrl
-      }
-    }
-
-    const updated = await updateBand(slug, {
-      ...(body.name !== undefined && { name: body.name }),
-      ...(body.websiteUrl !== undefined && { websiteUrl: body.websiteUrl }),
-      ...(body.imageUrl !== undefined && { imageUrl: body.imageUrl }),
+    const updated = await updateBand(slug.data, {
+      ...(name !== undefined && { name }),
+      ...(websiteUrl !== undefined && { websiteUrl }),
+      ...(imageUrl !== undefined && { imageUrl }),
       updatedById: session.user.id,
     })
 

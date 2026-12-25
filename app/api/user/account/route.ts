@@ -7,8 +7,9 @@ import {
   erasePaddleDataForUser,
   PaddleCancelFailedError,
 } from "@/lib/paddle/gdpr"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
   const session = await auth.api.getSession({
     headers: await headers(),
   })
@@ -16,6 +17,12 @@ export async function DELETE() {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
 
   const userId = session.user.id
 

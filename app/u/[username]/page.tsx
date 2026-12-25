@@ -2,6 +2,7 @@ import { notFound } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getConcertsPaginated } from "@/lib/concerts/pagination"
 import { getUserConcerts } from "@/lib/concerts/read"
+import { applyPublicProfilePrivacy } from "@/lib/concerts/public-privacy"
 import {
   getUserConcertStatistics,
   getUserConcertCounts,
@@ -14,6 +15,8 @@ import StatCard from "@/components/StatCard/StatCard"
 import ConcertCount from "@/components/ConcertCount/concertCount"
 import MapClient from "@/components/MapClient"
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/utils/featureFlags"
+import { isBanActive } from "@/lib/ban"
+import { baseOpenGraph, siteUrl } from "@/utils/seo"
 import "./profile.scss"
 import Image from "next/image"
 
@@ -26,16 +29,44 @@ export async function generateMetadata({
 
   const user = await prisma.user.findUnique({
     where: { username },
-    select: { name: true, username: true, isPublic: true },
+    select: {
+      name: true,
+      username: true,
+      isPublic: true,
+      image: true,
+      banned: true,
+      banExpires: true,
+    },
   })
 
-  if (!user || !user.isPublic) {
+  if (!user || !user.isPublic || isBanActive(user)) {
     return { title: "Profile Not Found" }
   }
 
+  const displayName = user.name || user.username
+  const profileUrl = `${siteUrl}/u/${user.username}`
+
   return {
-    title: `${user.name || user.username}'s Concerts`,
-    description: `View the concert collection of ${user.name || user.username}`,
+    title: `${displayName}'s concert history`,
+    description: `Explore ${displayName}'s live music journey on Concertivity — every concert, band, and city tracked.`,
+    // Shareable by link, but kept out of search results.
+    robots: { index: false },
+    alternates: { canonical: profileUrl },
+    openGraph: {
+      ...baseOpenGraph,
+      title: `${displayName}'s concert history`,
+      description: `Explore ${displayName}'s live music journey on Concertivity — every concert, band, and city tracked.`,
+      url: profileUrl,
+      type: "profile",
+      // Without an avatar the default image from baseOpenGraph applies.
+      ...(user.image && { images: [{ url: user.image }] }),
+    },
+    twitter: {
+      // The wide default image would be cropped by the square summary card.
+      card: user.image ? "summary" : "summary_large_image",
+      title: `${displayName}'s concert history`,
+      description: `Explore ${displayName}'s live music journey on Concertivity.`,
+    },
   }
 }
 
@@ -57,13 +88,15 @@ export default async function PublicProfilePage({
       username: true,
       image: true,
       isPublic: true,
+      banned: true,
+      banExpires: true,
       hideLocationPublic: true,
       hideCostPublic: true,
       currency: true,
     },
   })
 
-  if (!user || !user.isPublic) {
+  if (!user || !user.isPublic || isBanActive(user)) {
     notFound()
   }
 
@@ -79,6 +112,11 @@ export default async function PublicProfilePage({
     FEATURE_FLAGS.ENABLE_STATISTICS_WIDGET,
     false
   )
+
+  // Everything handed to a client component ends up in the page source, so
+  // strip private data here. Hiding it in the UI is not enough.
+  const privacy = { hideLocation, hideCost }
+  const initialConcerts = applyPublicProfilePrivacy(initialData.items, privacy)
 
   // Calculate statistics using separate count/aggregation queries
   const [
@@ -116,7 +154,10 @@ export default async function PublicProfilePage({
     uniqueYearsData.map((c) => new Date(c.date).getFullYear())
   )
 
-  const concertsForMap = allUserConcerts.map((c) => ({
+  const concertsForMap = applyPublicProfilePrivacy(
+    allUserConcerts,
+    privacy
+  ).map((c) => ({
     ...c,
     bands: c.bands.map((b) => ({
       id: b.id,
@@ -134,8 +175,31 @@ export default async function PublicProfilePage({
       : null,
   }))
 
+  const profileUrl = `${siteUrl}/u/${user.username}`
+  const displayName = user.name || user.username
+
+  const profileJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "ProfilePage",
+    mainEntity: {
+      "@type": "Person",
+      name: displayName,
+      identifier: user.username,
+      url: profileUrl,
+      image: user.image ?? undefined,
+      description: `Concert history of ${displayName} — tracked with Concertivity`,
+    },
+  }
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          // Escape "<" so user-controlled values cannot close the script tag
+          __html: JSON.stringify(profileJsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
       <Header siteTitle="Concertivity" />
       <main className="container">
         <div className="public-profile">
@@ -191,7 +255,7 @@ export default async function PublicProfilePage({
             <div className="public-profile__concerts">
               <h2 className="public-profile__section-title">Concert History</h2>
               <ConcertListInfinite
-                initialConcerts={initialData.items}
+                initialConcerts={initialConcerts}
                 initialNextCursor={initialData.nextCursor}
                 initialHasMore={initialData.hasMore}
                 initialHasPrevious={initialData.hasPrevious}

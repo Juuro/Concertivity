@@ -6,6 +6,7 @@ import type {
   BandSearchResultItem,
 } from "@/types/bandSearch"
 import { normalizeBandSearchKey } from "@/utils/bandSearchNormalize"
+import { rateLimitMessage } from "@/utils/rateLimitMessage"
 import "./bandAutocomplete.scss"
 
 /** Pure check — exported for unit tests; used by {@link BandAutocomplete}. */
@@ -45,6 +46,8 @@ interface BandAutocompleteProps {
   selectedBands: SelectedBand[]
   onBandsChange: (bands: SelectedBand[]) => void
   onCreateBand?: (name: string) => Promise<void>
+  /** A new object puts its name back into the search field. */
+  restoredSearch?: { name: string } | null
   disabled?: boolean
   isAdmin?: boolean
   onEditBand?: (slug: string) => void
@@ -54,15 +57,23 @@ export default function BandAutocomplete({
   selectedBands,
   onBandsChange,
   onCreateBand,
+  restoredSearch = null,
   disabled = false,
   isAdmin = false,
   onEditBand,
 }: BandAutocompleteProps) {
   // Autocomplete state
   const [searchTerm, setSearchTerm] = useState("")
+  const [seenRestore, setSeenRestore] = useState(restoredSearch)
+  if (restoredSearch !== seenRestore) {
+    setSeenRestore(restoredSearch)
+    if (restoredSearch && !searchTerm) setSearchTerm(restoredSearch.name)
+  }
   const [searchResults, setSearchResults] = useState<BandSearchResultItem[]>([])
   const [isSearching, setIsSearching] = useState(false)
   const [externalUnavailable, setExternalUnavailable] = useState(false)
+  // The search was rate limited: only offer to add the typed name.
+  const [searchRefused, setSearchRefused] = useState(false)
   const [isOpen, setIsOpen] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(-1)
 
@@ -132,13 +143,19 @@ export default function BandAutocomplete({
               (sb) => normalizeBandSearchKey(sb.name) === key
             )
           })
+          setSearchRefused(false)
           setSearchResults(filtered)
           setExternalUnavailable(data.externalUnavailable === true)
           setIsOpen(filtered.length > 0 || searchTerm.length >= 2)
         } else {
+          const refused =
+            rateLimitMessage(res.status, await res.json().catch(() => null)) !==
+            null
+          if (signal.aborted) return
+          setSearchRefused(refused)
           setSearchResults([])
           setExternalUnavailable(false)
-          setIsOpen(false)
+          setIsOpen(refused)
           setHighlightedIndex(-1)
         }
       } catch (err) {
@@ -734,10 +751,13 @@ export default function BandAutocomplete({
     )
   }
 
+  // A refused search only has something to show if a band can still be created.
+  const showDropdown = isOpen && !(searchRefused && !onCreateBand)
+
   return (
     <div className="band-autocomplete">
       {/* Backdrop when dropdown is open */}
-      {isOpen && <div className="band-autocomplete__backdrop" />}
+      {showDropdown && <div className="band-autocomplete__backdrop" />}
 
       {/* Live region for screen reader announcements */}
       <div
@@ -754,6 +774,7 @@ export default function BandAutocomplete({
           ref={inputRef}
           type="text"
           id="bandSearch"
+          maxLength={200}
           role="combobox"
           aria-expanded={isOpen}
           aria-controls="band-listbox"
@@ -779,7 +800,7 @@ export default function BandAutocomplete({
       </div>
 
       {/* Dropdown results */}
-      {isOpen && (
+      {showDropdown && (
         <ul
           ref={dropdownRef}
           className="band-autocomplete__dropdown"
@@ -858,11 +879,13 @@ export default function BandAutocomplete({
             !isSearching &&
             searchTerm.length >= 2 && (
               <li className="band-autocomplete__no-results">
-                <span>
-                  {externalUnavailable
-                    ? EXTERNAL_UNAVAILABLE_MESSAGE
-                    : "No bands found."}
-                </span>
+                {!searchRefused && (
+                  <span>
+                    {externalUnavailable
+                      ? EXTERNAL_UNAVAILABLE_MESSAGE
+                      : "No bands found."}
+                  </span>
+                )}
                 {onCreateBand && (
                   <button
                     type="button"

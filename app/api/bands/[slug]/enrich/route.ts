@@ -3,9 +3,11 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { slugParamSchema } from "@/lib/validations/fields"
 import { getArtistInfo } from "@/utils/lastfm"
 import { getArtistImageUrl, getArtistWebsiteUrl } from "@/utils/musicbrainz"
 import { validateWebsiteUrl } from "@/utils/validation"
+import { enforceRateLimit } from "@/lib/rate-limit"
 
 export async function GET(
   request: NextRequest,
@@ -19,7 +21,16 @@ export async function GET(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
+  const limited = await enforceRateLimit(request, {
+    group: "external-cost",
+    userId: session.user.id,
+  })
+  if (limited) return limited
+
   const { slug } = await params
+  if (!slugParamSchema.safeParse(slug).success) {
+    return NextResponse.json({ error: "Band not found" }, { status: 404 })
+  }
 
   try {
     // Find the band

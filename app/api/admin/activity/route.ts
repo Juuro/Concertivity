@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { activityQuery } from "@/lib/validations/lists"
+import { parseQuery } from "@/lib/validations/request"
 
 export async function GET(request: NextRequest) {
   const session = await getSession(await headers())
@@ -16,10 +18,9 @@ export async function GET(request: NextRequest) {
   }
 
   const searchParams = request.nextUrl.searchParams
-  const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 100)
-  const offset = parseInt(searchParams.get("offset") || "0")
-  const action = searchParams.get("action")
-  const targetType = searchParams.get("targetType")
+  const parsed = parseQuery(searchParams, activityQuery)
+  if (!parsed.ok) return parsed.response
+  const { limit, offset, action, targetType } = parsed.data
 
   try {
     const whereClause: Record<string, unknown> = {}

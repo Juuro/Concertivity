@@ -357,7 +357,7 @@ describe("getConcertById", () => {
   test("test_getConcertById_not_found_returns_null", async () => {
     vi.mocked(prisma.concert.findUnique).mockResolvedValue(null)
     const { getConcertById } = await import("@/lib/concerts/read")
-    const result = await getConcertById("nonexistent-id")
+    const result = await getConcertById("nonexistent-id", "user-1")
     expect(result).toBeNull()
   })
 })

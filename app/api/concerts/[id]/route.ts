@@ -8,20 +8,35 @@ import { getConcertById } from "@/lib/concerts/read"
 import { updateConcert } from "@/lib/concerts/mutations/update"
 import { deleteConcert } from "@/lib/concerts/mutations/delete"
 import { getOrCreateFestival } from "@/lib/festivals"
+import { enforceRateLimit } from "@/lib/rate-limit"
+import { z } from "zod"
+
+const concertIdSchema = z.string().min(1).max(64)
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params
-
-  // Optionally include user's attendance data if authenticated
   const session = await auth.api.getSession({
     headers: await headers(),
   })
-  const userId = session?.user?.id
 
-  const concert = await getConcertById(id, userId)
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
+
+  const parsedId = concertIdSchema.safeParse((await params).id)
+
+  // An invalid id answers like an unknown one.
+  const concert = parsedId.success
+    ? await getConcertById(parsedId.data, session.user.id)
+    : null
 
   if (!concert) {
     return NextResponse.json({ error: "Concert not found" }, { status: 404 })
@@ -41,6 +56,12 @@ export async function PUT(
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
 
   const { id } = await params
 
@@ -105,6 +126,12 @@ export async function DELETE(
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
+
+  const limited = await enforceRateLimit(request, {
+    group: "mutation",
+    userId: session.user.id,
+  })
+  if (limited) return limited
 
   const { id } = await params
 

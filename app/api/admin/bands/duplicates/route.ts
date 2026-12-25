@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
+import { duplicatesQuery } from "@/lib/validations/lists"
+import { parseQuery } from "@/lib/validations/request"
 
 interface DuplicatePair {
   band1: {
@@ -87,9 +89,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
 
-  const searchParams = request.nextUrl.searchParams
-  const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 50)
-  const threshold = parseFloat(searchParams.get("threshold") || "0.75")
+  const parsed = parseQuery(request.nextUrl.searchParams, duplicatesQuery)
+  if (!parsed.ok) return parsed.response
+  const { limit, threshold } = parsed.data
 
   try {
     // Get all bands with their concert counts

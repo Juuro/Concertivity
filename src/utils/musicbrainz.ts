@@ -7,13 +7,7 @@
 
 import { z } from "zod"
 import { isFeatureEnabled, FEATURE_FLAGS } from "./featureFlags"
-import type {
-  MusicBrainzArtistSearchResponse,
-  MusicBrainzArtistLookupResponse,
-  MusicBrainzEventSearchResponse,
-  WikidataEntitiesResponse,
-  WikimediaCommonsQueryResponse,
-} from "../types/musicbrainz"
+import type { MusicBrainzEventSearchResponse } from "../types/musicbrainz"
 import type { ExternalSourceResult } from "../types/bandSearch"
 
 const USER_AGENT = "ConcertsApp/1.0.0 (https://github.com/Juuro/concerts)"
@@ -118,12 +112,58 @@ async function waitForNextRequestWindow(): Promise<void> {
   nextAllowedRequestAt = Date.now() + MIN_REQUEST_INTERVAL
 }
 
+/** Only the fields we read; anything else is ignored. */
+const artistSchema = z.object({ id: z.string(), name: z.string() })
+// `artists` must be present: a 200 without it (e.g. an error body) is not a
+// genuine zero-hit and must not be cached as one.
+const artistSearchSchema = z.object({ artists: z.array(z.unknown()) })
+
+/**
+ * Read the artists of a search response. Keeps valid entries, as one odd entry
+ * must not discard the rest. Throws when the response is not usable.
+ */
+function parseArtists(body: unknown): z.infer<typeof artistSchema>[] {
+  const raw = artistSearchSchema.parse(body).artists
+  const artists = raw.flatMap(
+    (entry) => artistSchema.safeParse(entry).data ?? []
+  )
+  if (raw.length > 0 && artists.length === 0) {
+    throw new Error("MusicBrainz search returned no usable artist")
+  }
+  return artists
+}
+
+/**
+ * `fetchWithTimeout` stops its timer once headers arrive, so a server that
+ * stalls the body would hold the request slot forever. Bound the body read too.
+ */
+async function readJsonWithTimeout(
+  response: Response,
+  timeoutMs: number = FETCH_TIMEOUT
+): Promise<unknown> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timeoutId = setTimeout(
+      () => reject(new Error("Response body timed out")),
+      timeoutMs
+    )
+  })
+  try {
+    return await Promise.race([response.json(), timeout])
+  } finally {
+    clearTimeout(timeoutId)
+  }
+}
+
 /**
  * Step 1: Search MusicBrainz for the artist and return the MBID and matched name.
+ * Must run inside the request slot.
  */
-export async function searchMusicBrainzArtist(
+async function findMusicBrainzArtist(
   artistName: string
 ): Promise<{ mbid: string; name: string } | null> {
+  await waitForNextRequestWindow()
+
   const encoded = encodeURIComponent(artistName)
   const url = `https://musicbrainz.org/ws/2/artist/?query=artist:${encoded}&fmt=json&limit=5`
 
@@ -142,9 +182,7 @@ export async function searchMusicBrainzArtist(
     throw new Error(`MusicBrainz search failed: ${response.status}`)
   }
 
-  const data: MusicBrainzArtistSearchResponse = await response.json()
-  const artists = data.artists || []
-
+  const artists = parseArtists(await readJsonWithTimeout(response))
   if (artists.length === 0) return null
 
   // Prefer exact case-insensitive name match, fall back to highest score
@@ -156,30 +194,22 @@ export async function searchMusicBrainzArtist(
   return { mbid: bestMatch.id, name: bestMatch.name }
 }
 
-/** Only the fields the suggest flow reads; anything else is ignored. */
-const suggestArtistSchema = z.object({ id: z.string(), name: z.string() })
-// `artists` must be present: a 200 without it (e.g. an error body) is not a
-// genuine zero-hit and must not be cached as one.
-const suggestResponseSchema = z.object({
-  artists: z.array(z.unknown()),
-})
-
 /**
- * `fetchWithTimeout` stops its timer once headers arrive, so a server that
- * stalls the body would hold the request slot forever. Bound the body read too.
+ * Find the artist for a name, for the name check. Waits its turn behind other
+ * MusicBrainz requests and repeats once after a 503. Throws on failure, but
+ * does not pause other lookups: a single user's check is no reason for that.
  */
-async function readJsonWithTimeout(
-  response: Response,
-  timeoutMs: number
-): Promise<unknown> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<null>((resolve) => {
-    timeoutId = setTimeout(() => resolve(null), timeoutMs)
-  })
+export async function searchMusicBrainzArtist(
+  artistName: string
+): Promise<{ mbid: string; name: string } | null> {
+  await acquireRequestSlot()
   try {
-    return await Promise.race([response.json().catch(() => null), timeout])
+    return await retryOnceAfterRateLimit(
+      () => findMusicBrainzArtist(artistName),
+      `"${artistName}" (name check)`
+    )
   } finally {
-    clearTimeout(timeoutId)
+    releaseRequestSlot()
   }
 }
 
@@ -302,22 +332,12 @@ export async function searchMusicBrainzArtists(
       return { ok: false }
     }
 
-    const parsed = suggestResponseSchema.safeParse(
-      await readJsonWithTimeout(response, SUGGEST_FETCH_TIMEOUT)
-    )
-    if (!parsed.success) {
-      console.warn("MusicBrainz artist suggest unavailable: invalid response")
-      return { ok: false }
-    }
-
-    // Keep valid entries; one odd entry must not discard the rest. If entries
-    // exist but none are usable the response shape is not what we expect.
-    const raw = parsed.data.artists
-    const artists = raw.flatMap((entry) => {
-      const item = suggestArtistSchema.safeParse(entry)
-      return item.success ? [item.data] : []
-    })
-    if (raw.length > 0 && artists.length === 0) {
+    let artists: z.infer<typeof artistSchema>[]
+    try {
+      artists = parseArtists(
+        await readJsonWithTimeout(response, SUGGEST_FETCH_TIMEOUT)
+      )
+    } catch {
       console.warn("MusicBrainz artist suggest unavailable: invalid response")
       return { ok: false }
     }
@@ -384,6 +404,14 @@ export async function searchMusicBrainzEvent(
   return { name: bestMatch.name }
 }
 
+const artistLookupSchema = z.object({
+  relations: z.array(z.unknown()).nullish(),
+})
+const relationSchema = z.object({
+  type: z.string(),
+  url: z.object({ resource: z.string() }),
+})
+
 /**
  * Step 2: Look up the artist by MBID to get URL relations (including Wikidata link and official homepage).
  */
@@ -409,8 +437,10 @@ async function lookupMusicBrainzArtist(
     throw new Error(`MusicBrainz lookup failed: ${response.status}`)
   }
 
-  const data: MusicBrainzArtistLookupResponse = await response.json()
-  const relations = data.relations || []
+  const body = artistLookupSchema.parse(await readJsonWithTimeout(response))
+  const relations = (body.relations ?? []).flatMap(
+    (relation) => relationSchema.safeParse(relation).data ?? []
+  )
 
   // Extract Wikidata ID
   const wikidataRelation = relations.find((r) => r.type === "wikidata")
@@ -419,7 +449,7 @@ async function lookupMusicBrainzArtist(
     // Extract entity ID from URL like "https://www.wikidata.org/wiki/Q483"
     const wikidataUrl = wikidataRelation.url.resource
     const entityId = wikidataUrl.split("/").pop()
-    wikidataId = entityId && entityId.startsWith("Q") ? entityId : null
+    wikidataId = entityId && /^Q\d+$/.test(entityId) ? entityId : null
   }
 
   // Extract official homepage URL
@@ -429,39 +459,57 @@ async function lookupMusicBrainzArtist(
   return { wikidataId, officialHomepage }
 }
 
+const wikidataResponseSchema = z.object({
+  entities: z.record(z.string(), z.unknown()),
+})
+
+async function fetchWikidataEntities(
+  params: Record<string, string>
+): Promise<Record<string, unknown>> {
+  const query = new URLSearchParams({
+    action: "wbgetentities",
+    format: "json",
+    ...params,
+  })
+  const response = await fetchWithTimeout(
+    `https://www.wikidata.org/w/api.php?${query}`,
+    { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } }
+  )
+  if (!response.ok) {
+    throw new Error(`Wikidata lookup failed: ${response.status}`)
+  }
+  return wikidataResponseSchema.parse(await readJsonWithTimeout(response))
+    .entities
+}
+
+const imageClaimsSchema = z.object({
+  claims: z.object({ P18: z.array(z.unknown()) }),
+})
+const imageClaimSchema = z.object({
+  mainsnak: z.object({ datavalue: z.object({ value: z.string() }) }),
+})
+
 /**
  * Step 3: Get the image filename from Wikidata's P18 (image) property.
  */
 async function getWikidataImageFilename(
   wikidataId: string
 ): Promise<string | null> {
-  const url = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${wikidataId}&props=claims&format=json`
-
-  const response = await fetchWithTimeout(url, {
-    headers: { Accept: "application/json" },
+  const entities = await fetchWikidataEntities({
+    ids: wikidataId,
+    props: "claims",
   })
-
-  if (!response.ok) {
-    throw new Error(`Wikidata lookup failed: ${response.status}`)
-  }
-
-  const data: WikidataEntitiesResponse = await response.json()
-  const entity = data.entities?.[wikidataId]
-  const p18Claims = entity?.claims?.P18
-
-  if (!p18Claims || p18Claims.length === 0) return null
-
-  const filename = p18Claims[0]?.mainsnak?.datavalue?.value
-  return filename || null
+  const claims = imageClaimsSchema.safeParse(entities[wikidataId]).data?.claims
+  const [first] = claims?.P18 ?? []
+  return (
+    imageClaimSchema.safeParse(first).data?.mainsnak.datavalue.value || null
+  )
 }
 
 const MAX_GENRES = 5
 /** Wikidata's limit of entries per request. */
 const MAX_WIKIDATA_IDS = 50
 
-const wikidataResponseSchema = z.object({
-  entities: z.record(z.string(), z.unknown()),
-})
 // Claims and names are checked one by one, so one odd genre does not cost the
 // rest. An entry without any claims or names has `[]` in place of the object.
 const genreClaimsSchema = z.object({
@@ -478,25 +526,6 @@ const genreClaimSchema = z.object({
 const genreNameSchema = z.object({
   labels: z.object({ en: z.object({ value: z.string().trim().min(1) }) }),
 })
-
-async function fetchWikidataEntities(
-  params: Record<string, string>
-): Promise<Record<string, unknown>> {
-  const query = new URLSearchParams({
-    action: "wbgetentities",
-    format: "json",
-    ...params,
-  })
-  const response = await fetchWithTimeout(
-    `https://www.wikidata.org/w/api.php?${query}`,
-    { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } }
-  )
-  if (!response.ok) {
-    throw new Error(`Wikidata genre lookup failed: ${response.status}`)
-  }
-  const body = await readJsonWithTimeout(response, FETCH_TIMEOUT)
-  return wikidataResponseSchema.parse(body).entities
-}
 
 /**
  * Get up to 5 English genre names from Wikidata's P136 (genre) property:
@@ -535,6 +564,17 @@ async function getWikidataGenres(wikidataId: string): Promise<string[]> {
   return [...names.values()].slice(0, MAX_GENRES)
 }
 
+const commonsResponseSchema = z.object({
+  query: z
+    .object({ pages: z.record(z.string(), z.unknown()).optional() })
+    .optional(),
+})
+const commonsPageSchema = z.object({
+  imageinfo: z.array(
+    z.object({ url: z.string().optional(), thumburl: z.string().optional() })
+  ),
+})
+
 /**
  * Step 4: Convert a Wikimedia Commons filename to a thumbnail URL.
  */
@@ -553,14 +593,15 @@ async function getWikimediaCommonsUrl(
     throw new Error(`Wikimedia Commons lookup failed: ${response.status}`)
   }
 
-  const data: WikimediaCommonsQueryResponse = await response.json()
-  const pages = data.query?.pages
+  const body = commonsResponseSchema.parse(await readJsonWithTimeout(response))
+  const pages = body.query?.pages
   if (!pages) return null
 
   const pageId = Object.keys(pages)[0]
   if (!pageId || pageId === "-1") return null
 
-  const imageInfo = pages[pageId]?.imageinfo?.[0]
+  const imageInfo = commonsPageSchema.safeParse(pages[pageId]).data
+    ?.imageinfo[0]
   return imageInfo?.thumburl || imageInfo?.url || null
 }
 
@@ -593,8 +634,7 @@ async function resolveArtist(
   const known = resolvedArtists.get(key)
   if (known && Date.now() < known.expiresAt) return known.artist
 
-  await waitForNextRequestWindow()
-  const match = await searchMusicBrainzArtist(artistName)
+  const match = await findMusicBrainzArtist(artistName)
   const artist = match
     ? { name: match.name, ...(await lookupMusicBrainzArtist(match.mbid)) }
     : null
@@ -630,26 +670,23 @@ function isRateLimitError(error: unknown): boolean {
 }
 
 /**
- * Run the lookup, repeating it once after a 503. MusicBrainz also answers 503
+ * Run a request, repeating it once after a 503. MusicBrainz also answers 503
  * when it is busy overall, so a single one is no reason to pause everything.
  * Must run inside the request slot, so nothing else is sent during the wait.
  */
-async function fetchWithRateLimitRetry<T>(
-  lookup: ArtistLookup<T>,
-  artistName: string,
-  retryCount: number
-): Promise<T | null> {
+async function retryOnceAfterRateLimit<T>(
+  request: () => Promise<T>,
+  subject: string
+): Promise<T> {
   try {
-    return await lookup.fetch(artistName)
+    return await request()
   } catch (error: unknown) {
-    if (!isRateLimitError(error) || retryCount >= MAX_RATE_LIMIT_RETRIES) {
-      throw error
-    }
+    if (!isRateLimitError(error)) throw error
     console.warn(
-      `MusicBrainz rate limit for "${artistName}"${lookup.logSuffix}. Retrying after ${RATE_LIMIT_RETRY_DELAY}ms...`
+      `MusicBrainz rate limit for ${subject}. Retrying after ${RATE_LIMIT_RETRY_DELAY}ms...`
     )
     await sleep(RATE_LIMIT_RETRY_DELAY)
-    return lookup.fetch(artistName)
+    return request()
   }
 }
 
@@ -705,11 +742,14 @@ async function runArtistLookup<T>(
         return null
       }
 
-      const result = await fetchWithRateLimitRetry(
-        lookup,
-        artistName,
-        retryCount
-      )
+      const request = () => lookup.fetch(artistName)
+      const result =
+        retryCount < MAX_RATE_LIMIT_RETRIES
+          ? await retryOnceAfterRateLimit(
+              request,
+              `"${artistName}"${logSuffix}`
+            )
+          : await request()
       cache?.set(cacheKey, result)
       return result
     } catch (error: unknown) {

@@ -17,6 +17,7 @@ Facts were checked on 2026-12-26 against the code on `origin/main` and the live 
 - **Rationale**: Image and website each search and look up the artist today: 4 MusicBrainz requests per band. A third copy would make it 6. The request slot already runs lookups one after the other, so the second and third find the remembered artist: 2 requests in total.
 - **Limits**: The memory is an optimisation only; a miss just repeats the lookup. It expires and is capped at 500 entries. Failures are not remembered. Image and website keep their own caches and results.
 - **Errors by service**: Only a MusicBrainz 503 starts the MusicBrainz cooldown for genre lookups. A Wikidata error ends the genre lookup with no genres. The image lookup keeps its present behaviour, where a Wikidata or Commons 503 also starts the cooldown.
+- **Changed after the live checks**: A 503 is now retried once after 2 seconds inside the request slot, and only a second one starts the 2-minute cooldown. Before, the first 503 started the cooldown and the retry after 15 seconds always fell into it.
 - **Alternatives**: One combined "fetch everything" function (changes how image and website fail together); copying the 150 lines a third time.
 
 ## Name match for genres
@@ -60,7 +61,7 @@ Facts were checked on 2026-12-26 against the code on `origin/main` and the live 
 
 ## Browser security policy
 - **Decision**: No change to `proxy.ts`.
-- **Rationale**: It names neither Last.fm nor Wikidata, and all calls run on the server. The `upload.wikimedia.org` image entry stays.
+- **Rationale**: It names neither Last.fm nor Wikidata, and all calls run on the server. The `upload.wikimedia.org` image entry stays. `thumb.wikimedia.org` was added next to it, because Wikimedia now serves thumbnails from there.
 
 ## Licences
 - Wikidata's structured data is CC0. MusicBrainz artist names, ids and links are CC0; its tags and genre associations are CC BY-NC-SA 3.0 and are not used ([MusicBrainz Database](https://musicbrainz.org/doc/MusicBrainz_Database)).

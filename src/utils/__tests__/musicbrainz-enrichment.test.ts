@@ -332,6 +332,26 @@ describe("musicbrainz enrichment", () => {
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
+    it("recovers from a single 503 without pausing other lookups", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      let searches = 0
+      route({
+        search: () =>
+          ++searches === 1 ? new Response("", { status: 503 }) : happy.search(),
+      })
+      const both = Promise.all([
+        getArtistImageUrl("Radiohead"),
+        getArtistWebsiteUrl("Other Band"),
+      ])
+
+      await expect(settle(both, 15_000)).resolves.toEqual([
+        "https://upload.wikimedia.org/thumb.jpg",
+        "https://radiohead.com",
+      ])
+      // Failed attempt, its retry, and the other band.
+      expect(searches).toBe(3)
+    })
+
     it("gives up on a 503 once retries are exhausted and caches the miss", async () => {
       const { getArtistImageUrl } = await load()
       route({ search: () => new Response("", { status: 503 }) })

@@ -24,7 +24,8 @@ const MIN_REQUEST_INTERVAL = 1100 // slightly over 1s to stay safe
 const GLOBAL_RATE_LIMIT_COOLDOWN = 120_000 // 2 minutes
 const MAX_NETWORK_RETRIES = 2
 const MAX_RATE_LIMIT_RETRIES = 1
-const RATE_LIMIT_RETRY_DELAY = 15_000
+// Short, because band suggestions wait for the same request slot meanwhile
+const RATE_LIMIT_RETRY_DELAY = 2_000
 const FETCH_TIMEOUT = 10_000 // 10 seconds
 
 // Build-time cache to prevent duplicate API calls during static generation
@@ -622,6 +623,36 @@ interface ArtistLookup<T> {
   fetch: (artistName: string) => Promise<T | null>
 }
 
+/** A 503 from MusicBrainz, or from Wikidata or Commons during an image lookup. */
+function isRateLimitError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /rate limit|503/i.test(message)
+}
+
+/**
+ * Run the lookup, repeating it once after a 503. MusicBrainz also answers 503
+ * when it is busy overall, so a single one is no reason to pause everything.
+ * Must run inside the request slot, so nothing else is sent during the wait.
+ */
+async function fetchWithRateLimitRetry<T>(
+  lookup: ArtistLookup<T>,
+  artistName: string,
+  retryCount: number
+): Promise<T | null> {
+  try {
+    return await lookup.fetch(artistName)
+  } catch (error: unknown) {
+    if (!isRateLimitError(error) || retryCount >= MAX_RATE_LIMIT_RETRIES) {
+      throw error
+    }
+    console.warn(
+      `MusicBrainz rate limit for "${artistName}"${lookup.logSuffix}. Retrying after ${RATE_LIMIT_RETRY_DELAY}ms...`
+    )
+    await sleep(RATE_LIMIT_RETRY_DELAY)
+    return lookup.fetch(artistName)
+  }
+}
+
 /**
  * Run a lookup behind the feature flag, the rate-limit cooldown, the result
  * cache, in-flight deduplication, the shared request slot and bounded retries.
@@ -674,38 +705,20 @@ async function runArtistLookup<T>(
         return null
       }
 
-      const result = await lookup.fetch(artistName)
+      const result = await fetchWithRateLimitRetry(
+        lookup,
+        artistName,
+        retryCount
+      )
       cache?.set(cacheKey, result)
       return result
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error)
-
-      // Handle MusicBrainz rate limiting (HTTP 503)
-      if (/rate limit|503/i.test(message)) {
+      // Still rate limited after the retry: pause all lookups for a while
+      if (isRateLimitError(error)) {
         globalRateLimitUntil = Math.max(
           globalRateLimitUntil,
           Date.now() + GLOBAL_RATE_LIMIT_COOLDOWN
         )
-
-        if (retryCount < MAX_RATE_LIMIT_RETRIES) {
-          const backoffDelay = Math.min(
-            RATE_LIMIT_RETRY_DELAY * Math.pow(2, retryCount),
-            60_000
-          )
-          console.warn(
-            `MusicBrainz rate limit for "${artistName}"${logSuffix}. Retrying after ${backoffDelay}ms...`
-          )
-
-          pending.delete(cacheKey)
-          await sleep(backoffDelay)
-          globalRateLimitUntil = Math.max(
-            globalRateLimitUntil,
-            Date.now() + backoffDelay
-          )
-
-          return runArtistLookup(lookup, artistName, retryCount + 1)
-        }
-
         console.warn(
           `MusicBrainz rate limit for "${artistName}"${logSuffix}. Skipping.`
         )
@@ -814,7 +827,8 @@ const genreLookup: ArtistLookup<string[]> = {
 /**
  * Fetch a CC-licensed artist image URL via MusicBrainz → Wikidata → Wikimedia Commons.
  *
- * Returns a thumbnail URL from upload.wikimedia.org or null if no image was found.
+ * Returns a thumbnail URL from thumb.wikimedia.org or upload.wikimedia.org (both
+ * allowed in next.config.mjs and proxy.ts), or null if no image was found.
  */
 export async function getArtistImageUrl(
   artistName: string,

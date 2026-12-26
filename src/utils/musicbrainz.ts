@@ -484,6 +484,53 @@ async function getWikimediaCommonsUrl(
   return imageInfo?.thumburl || imageInfo?.url || null
 }
 
+interface ResolvedArtist extends MusicBrainzArtistData {
+  /** The name MusicBrainz matched, which may differ from the one searched for. */
+  name: string
+}
+
+/**
+ * Artists resolved a moment ago, so that the image, website and genre lookups
+ * for one band need two MusicBrainz requests in total instead of two each.
+ * Only saves requests: a miss repeats the lookup.
+ */
+const RESOLVED_ARTIST_TTL = 10 * 60_000
+const RESOLVED_ARTIST_LIMIT = 500
+const resolvedArtists = new Map<
+  string,
+  { artist: ResolvedArtist | null; expiresAt: number }
+>()
+
+/**
+ * Steps 1 and 2 combined: find the artist and its links. Returns null when
+ * MusicBrainz has no such artist; throws (and remembers nothing) on failure.
+ * Must run inside the request slot.
+ */
+async function resolveArtist(
+  artistName: string
+): Promise<ResolvedArtist | null> {
+  const key = artistName.toLowerCase().trim()
+  const known = resolvedArtists.get(key)
+  if (known && Date.now() < known.expiresAt) return known.artist
+
+  await waitForNextRequestWindow()
+  const match = await searchMusicBrainzArtist(artistName)
+  const artist = match
+    ? { name: match.name, ...(await lookupMusicBrainzArtist(match.mbid)) }
+    : null
+
+  resolvedArtists.delete(key)
+  if (resolvedArtists.size >= RESOLVED_ARTIST_LIMIT) {
+    const oldest = resolvedArtists.keys().next().value
+    if (oldest !== undefined) resolvedArtists.delete(oldest)
+  }
+  resolvedArtists.set(key, {
+    artist,
+    expiresAt: Date.now() + RESOLVED_ARTIST_TTL,
+  })
+  return artist
+}
+
 /** One kind of per-artist lookup; `runArtistLookup` adds everything around it. */
 interface ArtistLookup<T> {
   /** Named in the error log, e.g. "image". */
@@ -546,8 +593,6 @@ async function runArtistLookup<T>(
       if (Date.now() < globalRateLimitUntil) {
         return null
       }
-
-      await waitForNextRequestWindow()
 
       const result = await lookup.fetch(artistName)
       cache.set(cacheKey, result)
@@ -631,19 +676,16 @@ const imageLookup: ArtistLookup<string> = {
   cache: imageCache,
   pending: pendingRequests,
   fetch: async (artistName) => {
-    // Step 1: Search MusicBrainz for the artist
-    const searchResult = await searchMusicBrainzArtist(artistName)
-    if (!searchResult) {
+    // Steps 1 and 2: Find the artist and its Wikidata ID
+    const artist = await resolveArtist(artistName)
+    if (!artist) {
       console.warn(`Artist "${artistName}" not found in MusicBrainz`)
       return null
     }
-
-    // Step 2: Look up relations to find Wikidata ID
-    const artistData = await lookupMusicBrainzArtist(searchResult.mbid)
-    if (!artistData.wikidataId) return null
+    if (!artist.wikidataId) return null
 
     // Step 3: Get image filename from Wikidata
-    const filename = await getWikidataImageFilename(artistData.wikidataId)
+    const filename = await getWikidataImageFilename(artist.wikidataId)
     if (!filename) return null
 
     // Step 4: Get thumbnail URL from Wikimedia Commons
@@ -657,13 +699,8 @@ const websiteLookup: ArtistLookup<string> = {
   cache: websiteCache,
   pending: websitePendingRequests,
   fetch: async (artistName) => {
-    // Step 1: Search MusicBrainz for the artist
-    const searchResult = await searchMusicBrainzArtist(artistName)
-    if (!searchResult) return null
-
-    // Step 2: Look up relations to find official homepage
-    const artistData = await lookupMusicBrainzArtist(searchResult.mbid)
-    return artistData.officialHomepage
+    const artist = await resolveArtist(artistName)
+    return artist?.officialHomepage ?? null
   },
 }
 

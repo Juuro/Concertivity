@@ -477,4 +477,64 @@ describe("musicbrainz enrichment", () => {
       expect(paused).toHaveLength(1)
     })
   })
+
+  describe("remembered artist", () => {
+    const musicBrainzCalls = () =>
+      fetchMock.mock.calls.filter(([u]) =>
+        String(u).startsWith("https://musicbrainz.org/")
+      ).length
+
+    it("needs two MusicBrainz requests for image and website together", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      const both = Promise.all([
+        getArtistImageUrl("Radiohead"),
+        getArtistWebsiteUrl("radiohead "),
+      ])
+      await expect(settle(both)).resolves.toEqual([
+        "https://upload.wikimedia.org/thumb.jpg",
+        "https://radiohead.com",
+      ])
+      expect(musicBrainzCalls()).toBe(2)
+    })
+
+    it("remembers that there is no such artist", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      route({ search: () => json({ artists: [] }) })
+      await settle(getArtistImageUrl("Nobody"))
+      await settle(getArtistWebsiteUrl("Nobody"))
+      expect(musicBrainzCalls()).toBe(1)
+    })
+
+    it("looks the artist up again after 10 minutes", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      await settle(getArtistImageUrl("Radiohead"))
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      await settle(getArtistWebsiteUrl("Radiohead"))
+      expect(musicBrainzCalls()).toBe(4)
+    })
+
+    it("does not remember a failure", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      route({ lookup: () => new Response("", { status: 500 }) })
+      await settle(getArtistImageUrl("Radiohead"))
+      route()
+      await expect(settle(getArtistWebsiteUrl("Radiohead"))).resolves.toBe(
+        "https://radiohead.com"
+      )
+    })
+
+    it("forgets the oldest artist beyond 500", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      // One request per artist, so 501 of them fit into the 10 minutes.
+      route({ search: () => json({ artists: [] }) })
+      for (let i = 0; i <= 500; i++) {
+        await settle(getArtistImageUrl(`Band ${i}`))
+      }
+      fetchMock.mockClear()
+      await settle(getArtistWebsiteUrl("Band 500"))
+      expect(musicBrainzCalls()).toBe(0)
+      await settle(getArtistWebsiteUrl("Band 0"))
+      expect(musicBrainzCalls()).toBe(1)
+    })
+  })
 })

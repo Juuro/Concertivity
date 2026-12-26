@@ -7,11 +7,7 @@ export type BandSearchDbItem = {
   imageUrl?: string | null
   imageEnrichedAt?: Date | null
   websiteUrl?: string | null
-  lastfm?: {
-    url?: string | null
-    genres?: string[]
-    bio?: string | null
-  } | null
+  genres: string[]
 }
 
 export type BandSearchSuggestionItem = {

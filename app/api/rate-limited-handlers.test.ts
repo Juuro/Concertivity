@@ -3,7 +3,6 @@
 // request is let through.
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, test, vi } from "vitest"
-import * as enrich from "./bands/[slug]/enrich/route"
 import * as bandBySlug from "./bands/[slug]/route"
 import * as orphans from "./bands/orphans/route"
 import * as bandValidate from "./bands/validate/route"
@@ -29,9 +28,6 @@ const mocks = vi.hoisted(() => ({
   deleteConcert: vi.fn(),
   getOrCreateFestival: vi.fn(),
   revalidate: vi.fn(),
-  getArtistInfo: vi.fn(),
-  getArtistImageUrl: vi.fn(),
-  getArtistWebsiteUrl: vi.fn(),
   searchArtist: vi.fn(),
   searchEvent: vi.fn(),
 }))
@@ -60,10 +56,7 @@ vi.mock("@/lib/concerts/revalidate", () => ({
 vi.mock("@/lib/festivals", () => ({
   getOrCreateFestival: mocks.getOrCreateFestival,
 }))
-vi.mock("@/utils/lastfm", () => ({ getArtistInfo: mocks.getArtistInfo }))
 vi.mock("@/utils/musicbrainz", () => ({
-  getArtistImageUrl: mocks.getArtistImageUrl,
-  getArtistWebsiteUrl: mocks.getArtistWebsiteUrl,
   searchMusicBrainzArtist: mocks.searchArtist,
   searchMusicBrainzEvent: mocks.searchEvent,
 }))
@@ -81,45 +74,6 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.spyOn(console, "error").mockImplementation(() => {})
   mocks.session.mockResolvedValue(admin)
-})
-
-describe("GET /api/bands/[slug]/enrich", () => {
-  const call = () => enrich.GET(request("/api/bands/tool/enrich"), slugParams)
-  const band = { id: "b1", name: "Tool", websiteUrl: null, imageUrl: null }
-
-  test("rejects a signed-out caller", async () => {
-    mocks.session.mockResolvedValue(null)
-    expect((await call()).status).toBe(401)
-  })
-
-  test("answers 404 for an unknown band", async () => {
-    mocks.db.band.findUnique.mockResolvedValue(null)
-    expect((await call()).status).toBe(404)
-  })
-
-  test("records the attempt when there is nothing to add", async () => {
-    mocks.db.band.findUnique.mockResolvedValue(band)
-    const res = await call()
-    expect((await res.json()).message).toBe("No enrichment data available")
-    expect(mocks.db.band.update).toHaveBeenCalledOnce()
-  })
-
-  test("stores what was found", async () => {
-    mocks.db.band.findUnique.mockResolvedValue(band)
-    mocks.getArtistInfo.mockResolvedValue({ url: "u", genres: ["rock"] })
-    mocks.getArtistWebsiteUrl.mockResolvedValue("https://tool.example")
-    mocks.db.band.update.mockResolvedValue({ id: "b1", slug: "tool" })
-    const res = await call()
-    expect((await res.json()).url).toBe("/band/tool/")
-    expect(mocks.db.band.update.mock.calls[0][0].data.websiteUrl).toBe(
-      "https://tool.example/"
-    )
-  })
-
-  test("answers 500 when the lookup fails", async () => {
-    mocks.db.band.findUnique.mockRejectedValue(new Error("down"))
-    expect((await call()).status).toBe(500)
-  })
 })
 
 describe("PUT /api/bands/[slug]", () => {

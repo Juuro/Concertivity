@@ -26,6 +26,11 @@ vi.mock("@/utils/setlistfm", async (importOriginal) => {
     getSetlistById: vi.fn(),
   }
 })
+const scheduled = vi.hoisted(() => [] as (() => Promise<void>)[])
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (task: () => Promise<void>) => scheduled.push(task),
+}))
 vi.mock("@/lib/bands", () => ({
   getOrCreateBand: vi.fn(),
   enrichBandData: vi.fn(),
@@ -812,6 +817,9 @@ describe("buildCreateInputFromSetlist", () => {
 
     const result = await buildCreateInputFromSetlist("abc123", "user-1")
     expect(result.ok).toBe(true)
+    // Started after the response, so it is not cut off with the request.
+    expect(enrichBandData).not.toHaveBeenCalled()
+    await scheduled.at(-1)!()
     expect(enrichBandData).toHaveBeenCalledWith("band-1", "The Rolling Stones")
   })
 })

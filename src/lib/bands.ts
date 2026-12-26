@@ -2,8 +2,12 @@ import { prisma } from "./prisma"
 import type { Band as PrismaBand } from "@/generated/prisma/client"
 import { getConcertsByBand } from "./concerts/read"
 import type { TransformedConcert } from "./concerts/types"
-import { getArtistInfo } from "@/utils/lastfm"
-import { getArtistImageUrl, getArtistWebsiteUrl } from "@/utils/musicbrainz"
+import {
+  getArtistGenres,
+  getArtistImageUrl,
+  getArtistWebsiteUrl,
+} from "@/utils/musicbrainz"
+import { BANDS_WITHOUT_GENRES } from "@/lib/bandFilters"
 import { validateWebsiteUrl } from "@/utils/validation"
 import { slugify } from "@/utils/helpers"
 
@@ -15,11 +19,7 @@ export interface TransformedBand {
   imageUrl?: string | null
   imageEnrichedAt?: Date | null
   websiteUrl?: string | null
-  lastfm?: {
-    url?: string | null
-    genres?: string[]
-    bio?: string | null
-  } | null
+  genres: string[]
   concert?: TransformedConcert[]
 }
 
@@ -32,13 +32,8 @@ function transformBand(band: PrismaBand): Omit<TransformedBand, "concert"> {
     imageUrl: band.imageUrl,
     imageEnrichedAt: band.imageEnrichedAt,
     websiteUrl: band.websiteUrl,
-    lastfm: band.lastfmUrl
-      ? {
-          url: band.lastfmUrl,
-          genres: band.genres,
-          bio: band.bio,
-        }
-      : null,
+    // Typed as a list, but the column can hold null.
+    genres: band.genres ?? [],
   }
 }
 
@@ -132,9 +127,7 @@ export interface CreateBandInput {
   name: string
   slug: string
   websiteUrl?: string
-  lastfmUrl?: string
   genres?: string[]
-  bio?: string
   createdById?: string
 }
 
@@ -146,33 +139,8 @@ export async function createBand(
       name: input.name,
       slug: input.slug,
       websiteUrl: input.websiteUrl,
-      lastfmUrl: input.lastfmUrl,
       genres: input.genres || [],
-      bio: input.bio,
       createdById: input.createdById,
-    },
-  })
-
-  return transformBand(band)
-}
-
-// Update band with Last.fm data
-export async function updateBandLastfm(
-  id: string,
-  data: {
-    lastfmUrl?: string
-    genres?: string[]
-    bio?: string
-    imageUrl?: string
-  }
-): Promise<Omit<TransformedBand, "concert"> | null> {
-  const band = await prisma.band.update({
-    where: { id },
-    data: {
-      lastfmUrl: data.lastfmUrl,
-      genres: data.genres,
-      bio: data.bio,
-      imageUrl: data.imageUrl,
     },
   })
 
@@ -235,69 +203,69 @@ export async function getAllBandSlugs(): Promise<string[]> {
   return bands.map((b) => b.slug)
 }
 
-// Enrich a band with external metadata (Last.fm + MusicBrainz image)
 export interface EnrichBandOptions {
+  /** Refresh image and website only. */
   imageOnly?: boolean
 }
 
+/**
+ * Fill a band's image, website and genres from MusicBrainz and Wikidata.
+ * Returns whether anything was found; rejects when saving fails.
+ */
+export async function enrichBand(
+  bandId: string,
+  bandName: string,
+  { imageOnly = false }: EnrichBandOptions = {}
+): Promise<boolean> {
+  // Fetch existing band data to preserve admin-set values
+  const existingBand = await prisma.band.findUnique({
+    where: { id: bandId },
+    select: { websiteUrl: true, genres: true },
+  })
+
+  const [imageUrl, foundWebsiteUrl] = await Promise.all([
+    getArtistImageUrl(bandName),
+    getArtistWebsiteUrl(bandName),
+  ])
+  // Auto-populates new bands only; an admin-set website stays.
+  const websiteUrl =
+    foundWebsiteUrl && !existingBand?.websiteUrl
+      ? validateWebsiteUrl(foundWebsiteUrl)
+      : undefined
+
+  await prisma.band.update({
+    where: { id: bandId },
+    data: {
+      imageEnrichedAt: new Date(),
+      ...(imageUrl && { imageUrl }),
+      ...(websiteUrl && { websiteUrl }),
+    },
+  })
+
+  // Last, so that a slow or failed genre lookup costs neither image nor website.
+  let genres: string[] = []
+  if (!imageOnly && !existingBand?.genres?.length) {
+    genres = await getArtistGenres(bandName)
+    if (genres.length > 0) {
+      // Conditional, so a parallel run cannot replace genres saved meanwhile.
+      await prisma.band.updateMany({
+        where: { id: bandId, ...BANDS_WITHOUT_GENRES },
+        data: { genres },
+      })
+    }
+  }
+
+  return Boolean(imageUrl || foundWebsiteUrl || genres.length > 0)
+}
+
+/** `enrichBand` for background use: logs errors instead of rejecting. */
 export async function enrichBandData(
   bandId: string,
   bandName: string,
   options: EnrichBandOptions = {}
 ): Promise<void> {
   try {
-    const { imageOnly = false } = options
-
-    // Fetch existing band data to preserve admin-set values
-    const existingBand = await prisma.band.findUnique({
-      where: { id: bandId },
-      select: { websiteUrl: true },
-    })
-
-    const [lastfmData, musicbrainzImageUrl, musicbrainzWebsiteUrl] =
-      await Promise.all([
-        imageOnly ? Promise.resolve(null) : getArtistInfo(bandName),
-        getArtistImageUrl(bandName),
-        getArtistWebsiteUrl(bandName),
-      ])
-
-    if (!lastfmData && !musicbrainzImageUrl && !musicbrainzWebsiteUrl) {
-      await prisma.band.update({
-        where: { id: bandId },
-        data: { imageEnrichedAt: new Date() },
-      })
-      return
-    }
-
-    const imageUrl = musicbrainzImageUrl || undefined
-
-    const updateData: Record<string, unknown> = {
-      imageEnrichedAt: new Date(),
-    }
-
-    if (imageUrl) {
-      updateData.imageUrl = imageUrl
-    }
-
-    // Only update websiteUrl if band doesn't already have one
-    // (preserves admin-set values, auto-populates for new bands)
-    if (musicbrainzWebsiteUrl && !existingBand?.websiteUrl) {
-      const validatedUrl = validateWebsiteUrl(musicbrainzWebsiteUrl)
-      if (validatedUrl) {
-        updateData.websiteUrl = validatedUrl
-      }
-    }
-
-    if (!imageOnly && lastfmData) {
-      updateData.lastfmUrl = lastfmData.url || undefined
-      updateData.genres = lastfmData.genres || []
-      updateData.bio = lastfmData.bio || undefined
-    }
-
-    await prisma.band.update({
-      where: { id: bandId },
-      data: updateData,
-    })
+    await enrichBand(bandId, bandName, options)
   } catch (err) {
     console.error(`Background enrichment failed for "${bandName}":`, err)
   }

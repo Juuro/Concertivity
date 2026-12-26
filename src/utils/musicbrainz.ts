@@ -455,6 +455,86 @@ async function getWikidataImageFilename(
   return filename || null
 }
 
+const MAX_GENRES = 5
+/** Wikidata's limit of entries per request. */
+const MAX_WIKIDATA_IDS = 50
+
+const wikidataResponseSchema = z.object({
+  entities: z.record(z.string(), z.unknown()),
+})
+// Claims and names are checked one by one, so one odd genre does not cost the
+// rest. An entry without any claims or names has `[]` in place of the object.
+const genreClaimsSchema = z.object({
+  claims: z.object({ P136: z.array(z.unknown()) }),
+})
+const genreClaimSchema = z.object({
+  rank: z.enum(["preferred", "normal"]), // the third rank is "deprecated"
+  mainsnak: z.object({
+    datavalue: z.object({
+      value: z.object({ id: z.string().regex(/^Q\d+$/) }),
+    }),
+  }),
+})
+const genreNameSchema = z.object({
+  labels: z.object({ en: z.object({ value: z.string().trim().min(1) }) }),
+})
+
+async function fetchWikidataEntities(
+  params: Record<string, string>
+): Promise<Record<string, unknown>> {
+  const query = new URLSearchParams({
+    action: "wbgetentities",
+    format: "json",
+    ...params,
+  })
+  const response = await fetchWithTimeout(
+    `https://www.wikidata.org/w/api.php?${query}`,
+    { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } }
+  )
+  if (!response.ok) {
+    throw new Error(`Wikidata genre lookup failed: ${response.status}`)
+  }
+  const body = await readJsonWithTimeout(response, FETCH_TIMEOUT)
+  return wikidataResponseSchema.parse(body).entities
+}
+
+/**
+ * Get up to 5 English genre names from Wikidata's P136 (genre) property:
+ * preferred ones first, then in the order listed.
+ */
+async function getWikidataGenres(wikidataId: string): Promise<string[]> {
+  const [entity] = Object.values(
+    await fetchWikidataEntities({ ids: wikidataId, props: "claims" })
+  )
+  const claims = (
+    genreClaimsSchema.safeParse(entity).data?.claims.P136 ?? []
+  ).flatMap((claim) => genreClaimSchema.safeParse(claim).data ?? [])
+  const ids = [
+    ...claims.filter((claim) => claim.rank === "preferred"),
+    ...claims.filter((claim) => claim.rank === "normal"),
+  ]
+    .map((claim) => claim.mainsnak.datavalue.value.id)
+    .slice(0, MAX_WIKIDATA_IDS)
+  if (ids.length === 0) return []
+
+  // Names shared by many languages have no English entry of their own
+  // ("punk rock"), hence the fallback.
+  const entries = await fetchWikidataEntities({
+    ids: ids.join("|"),
+    props: "labels",
+    languages: "en",
+    languagefallback: "1",
+  })
+  const names = new Map<string, string>()
+  for (const id of ids) {
+    const name = genreNameSchema.safeParse(entries[id]).data?.labels.en.value
+    if (name && !names.has(name.toLowerCase())) {
+      names.set(name.toLowerCase(), name)
+    }
+  }
+  return [...names.values()].slice(0, MAX_GENRES)
+}
+
 /**
  * Step 4: Convert a Wikimedia Commons filename to a thumbnail URL.
  */
@@ -537,7 +617,8 @@ interface ArtistLookup<T> {
   subject: string
   /** Added after the artist name in the other logs, e.g. " (website)". */
   logSuffix: string
-  cache: Map<string, T | null>
+  /** Omit for lookups whose misses are worth repeating. */
+  cache?: Map<string, T | null>
   pending: Map<string, Promise<T | null>>
   fetch: (artistName: string) => Promise<T | null>
 }
@@ -577,7 +658,7 @@ async function runArtistLookup<T>(
   const cacheKey = artistName.toLowerCase().trim()
 
   // Return cached result
-  if (cache.has(cacheKey)) {
+  if (cache?.has(cacheKey)) {
     return cache.get(cacheKey) ?? null
   }
 
@@ -595,7 +676,7 @@ async function runArtistLookup<T>(
       }
 
       const result = await lookup.fetch(artistName)
-      cache.set(cacheKey, result)
+      cache?.set(cacheKey, result)
       return result
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error)
@@ -629,7 +710,7 @@ async function runArtistLookup<T>(
         console.warn(
           `MusicBrainz rate limit for "${artistName}"${logSuffix}. Skipping.`
         )
-        cache.set(cacheKey, null)
+        cache?.set(cacheKey, null)
         return null
       }
 
@@ -658,7 +739,7 @@ async function runArtistLookup<T>(
         error
       )
       // Permanent (non-network) failure
-      cache.set(cacheKey, null)
+      cache?.set(cacheKey, null)
       return null
     } finally {
       pending.delete(cacheKey)
@@ -704,6 +785,33 @@ const websiteLookup: ArtistLookup<string> = {
   },
 }
 
+const genreLookup: ArtistLookup<string[]> = {
+  subject: "genres",
+  logSuffix: " (genres)",
+  pending: new Map(),
+  fetch: async (artistName) => {
+    const artist = await resolveArtist(artistName)
+    // The best hit can be another artist. Saved genres are never replaced, so
+    // only an equal name counts.
+    if (
+      !artist?.wikidataId ||
+      artist.name.trim().toLowerCase() !== artistName.trim().toLowerCase()
+    ) {
+      return null
+    }
+
+    try {
+      return await getWikidataGenres(artist.wikidataId)
+    } catch (error) {
+      if (isRetryableNetworkError(error)) throw error
+      // Handled here because the runner would take a Wikidata 503 for a
+      // MusicBrainz rate limit and pause all lookups.
+      console.warn(`No genres for "${artistName}":`, error)
+      return null
+    }
+  },
+}
+
 /**
  * Fetch a CC-licensed artist image URL via MusicBrainz → Wikidata → Wikimedia Commons.
  *
@@ -726,4 +834,14 @@ export async function getArtistWebsiteUrl(
   retryCount = 0
 ): Promise<string | null> {
   return runArtistLookup(websiteLookup, artistName, retryCount)
+}
+
+/**
+ * Fetch up to 5 genre names for an artist via MusicBrainz → Wikidata.
+ *
+ * Returns an empty list when there are none, when MusicBrainz only knows an
+ * artist with a different name, or when a lookup failed. Never rejects.
+ */
+export async function getArtistGenres(artistName: string): Promise<string[]> {
+  return (await runArtistLookup(genreLookup, artistName, 0)) ?? []
 }

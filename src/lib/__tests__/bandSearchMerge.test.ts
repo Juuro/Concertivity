@@ -37,6 +37,7 @@ const dbBand = {
   name: "Local Band",
   slug: "local-band",
   url: "/band/local-band",
+  genres: [],
 }
 
 beforeEach(() => {

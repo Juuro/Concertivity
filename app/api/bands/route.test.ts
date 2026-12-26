@@ -4,12 +4,19 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 import { auth } from "@/lib/auth"
 import { POST } from "./route"
 
-const { createBand, enrichBandData, findUnique } = vi.hoisted(() => ({
-  createBand: vi.fn(),
-  enrichBandData: vi.fn(),
-  findUnique: vi.fn(),
-}))
+const { createBand, enrichBandData, findUnique, scheduled } = vi.hoisted(
+  () => ({
+    scheduled: [] as (() => Promise<void>)[],
+    createBand: vi.fn(),
+    enrichBandData: vi.fn(),
+    findUnique: vi.fn(),
+  })
+)
 
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (task: () => Promise<void>) => scheduled.push(task),
+}))
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }))
@@ -28,6 +35,7 @@ const post = (body: unknown = { name: "Tool" }) =>
   )
 
 beforeEach(() => {
+  scheduled.length = 0
   findUnique.mockReset()
   vi.spyOn(console, "error").mockImplementation(() => {})
   createBand.mockRejectedValue({ code: "P2002" })
@@ -101,13 +109,11 @@ describe("POST /api/bands input", () => {
     ["null character", { name: "a\u0000" }],
     ["bad slug", { name: "Tool", slug: "Not A Slug" }],
     ["script website", { name: "Tool", websiteUrl: "javascript:alert(1)" }],
-    ["bad Last.fm link", { name: "Tool", lastfmUrl: "ftp://x.example" }],
     ["genres not a list", { name: "Tool", genres: "rock" }],
     ["too many genres", { name: "Tool", genres: Array(21).fill("rock") }],
     ["long genre", { name: "Tool", genres: ["a".repeat(51)] }],
     ["empty genre", { name: "Tool", genres: [""] }],
     ["blank genre", { name: "Tool", genres: ["rock", "  "] }],
-    ["long bio", { name: "Tool", bio: "a".repeat(5001) }],
     ["long slug", { name: "Tool", slug: "a".repeat(401) }],
     [
       "long website URL",
@@ -118,7 +124,7 @@ describe("POST /api/bands input", () => {
     expect(res.status).toBe(400)
     expect(typeof (await res.json()).error).toBe("string")
     expect(createBand).not.toHaveBeenCalled()
-    expect(enrichBandData).not.toHaveBeenCalled()
+    expect(scheduled).toHaveLength(0)
   })
 
   test.each([undefined, "{", "[]"])("refuses the body %s", async (body) => {
@@ -136,12 +142,38 @@ describe("POST /api/bands input", () => {
   })
 
   test("treats empty and null optionals as absent", async () => {
-    await post({ name: "Tool", websiteUrl: "", bio: null, genres: null })
+    await post({ name: "Tool", websiteUrl: "", genres: null })
     expect(createBand).toHaveBeenCalledWith({
       name: "Tool",
       slug: "tool",
       createdById: "u1",
     })
+  })
+
+  test.each([
+    { lastfmUrl: "https://www.last.fm/music/Tool", bio: "A band." },
+    { lastfmUrl: "ftp://x.example", bio: "a".repeat(5001) },
+    { lastfmUrl: 5, bio: {} },
+  ])("ignores a Last.fm link and a biography", async (old) => {
+    expect((await post({ name: "Tool", ...old })).status).toBe(201)
+    expect(createBand).toHaveBeenCalledWith({
+      name: "Tool",
+      slug: "tool",
+      createdById: "u1",
+    })
+  })
+
+  test("enriches the new band after the response", async () => {
+    await post()
+    expect(enrichBandData).not.toHaveBeenCalled()
+    expect(scheduled).toHaveLength(1)
+    await scheduled[0]()
+    expect(enrichBandData).toHaveBeenCalledWith("b1", "Tool")
+  })
+
+  test("creates the band even when enrichment fails", async () => {
+    enrichBandData.mockRejectedValue(new Error("MusicBrainz down"))
+    expect((await post()).status).toBe(201)
   })
 
   test("answers 401 before looking at the input", async () => {

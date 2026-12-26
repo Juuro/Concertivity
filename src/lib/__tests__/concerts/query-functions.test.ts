@@ -28,10 +28,8 @@ describe("Query Functions", () => {
     slug: "test-band",
     imageUrl: null,
     imageEnrichedAt: null,
-    lastfmUrl: null,
     websiteUrl: null,
     genres: [],
-    bio: null,
     createdById: "user-test-1",
     updatedById: null,
   }

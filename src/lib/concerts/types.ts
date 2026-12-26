@@ -10,11 +10,6 @@ export interface TransformedBand {
   url: string
   imageUrl?: string | null
   websiteUrl?: string | null
-  lastfm?: {
-    url?: string | null
-    genres?: string[]
-    bio?: string | null
-  } | null
   isHeadliner?: boolean
 }
 

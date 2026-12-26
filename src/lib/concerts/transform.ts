@@ -66,13 +66,6 @@ function bandToTransformed(
     url: `/band/${band.slug}/`,
     imageUrl: band.imageUrl,
     websiteUrl: band.websiteUrl,
-    lastfm: band.lastfmUrl
-      ? {
-          url: band.lastfmUrl,
-          genres: band.genres,
-          bio: band.bio,
-        }
-      : null,
     isHeadliner,
   }
 }

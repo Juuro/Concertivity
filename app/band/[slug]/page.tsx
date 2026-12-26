@@ -75,8 +75,6 @@ export default async function BandPage({
       getUserBandConcertCounts(userId, band.id, now),
     ])
 
-  const hasGenres = band.lastfm?.genres && band.lastfm.genres.length > 0
-  const hasLastfmUrl = Boolean(band.lastfm?.url)
   const hasWebsiteUrl = Boolean(band.websiteUrl)
 
   return (
@@ -90,9 +88,9 @@ export default async function BandPage({
                 <ConcertCount counts={bandConcertCounts} />
               </h2>
               <div className={styles.metaRow}>
-                {hasGenres && (
+                {band.genres.length > 0 && (
                   <span className={styles.genreBadges}>
-                    {band.lastfm!.genres!.slice(0, 5).map((genre) => (
+                    {band.genres.slice(0, 5).map((genre) => (
                       <span key={genre} className={styles.genreBadge}>
                         {genre}
                       </span>
@@ -130,43 +128,6 @@ export default async function BandPage({
                     </svg>
                   </a>
                 )}
-                {hasLastfmUrl && (
-                  <a
-                    className={styles.lastfmLink}
-                    href={band.lastfm!.url!}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="View on Last.fm"
-                    title="View on Last.fm"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      focusable="false"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        cx="12"
-                        cy="12"
-                        r="9"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      />
-                      <text
-                        x="12"
-                        y="12"
-                        textAnchor="middle"
-                        dominantBaseline="middle"
-                        fontSize="7.5"
-                        fontWeight="700"
-                        fontFamily="sans-serif"
-                        fill="currentColor"
-                      >
-                        lfm
-                      </text>
-                    </svg>
-                  </a>
-                )}
                 {isAdmin && (
                   <BandEditToggle
                     band={{
@@ -177,7 +138,7 @@ export default async function BandPage({
                     }}
                   />
                 )}
-                {isAdmin && (!band.imageUrl || !hasLastfmUrl) && (
+                {isAdmin && !band.imageUrl && (
                   <RetryEnrichButton slug={band.slug} />
                 )}
               </div>

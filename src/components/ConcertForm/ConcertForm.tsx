@@ -830,8 +830,8 @@ export default function ConcertForm({
         {bandValidation.type === "not-found" && (
           <div className="concert-form__validation-dialog">
             <p>
-              &quot;{bandValidation.name}&quot; was not found on MusicBrainz or
-              Last.fm. Are you sure the name is correct?
+              &quot;{bandValidation.name}&quot; was not found on MusicBrainz.
+              Are you sure the name is correct?
             </p>
             <div className="concert-form__validation-actions">
               <button type="button" onClick={handleBandValidationCancel}>

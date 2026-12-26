@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
-const { mockMb, mockLf, mockSearchBands, mockCapture } = vi.hoisted(() => ({
+const { mockMb, mockSearchBands, mockCapture } = vi.hoisted(() => ({
   mockMb: vi.fn(),
-  mockLf: vi.fn(),
   mockSearchBands: vi.fn(),
   mockCapture: vi.fn(),
 }))
@@ -26,7 +25,6 @@ vi.mock("next/cache", () => ({
 }))
 vi.mock("@sentry/nextjs", () => ({ captureException: mockCapture }))
 vi.mock("@/utils/musicbrainz", () => ({ searchMusicBrainzArtists: mockMb }))
-vi.mock("@/utils/lastfm", () => ({ searchLastFmArtists: mockLf }))
 vi.mock("@/lib/bands", () => ({ searchBands: mockSearchBands }))
 
 import {
@@ -44,14 +42,11 @@ const dbBand = {
 beforeEach(() => {
   cacheStore.clear()
   mockMb.mockReset()
-  mockLf.mockReset()
   mockSearchBands.mockReset()
   mockCapture.mockReset()
   mockSearchBands.mockResolvedValue([])
   mockMb.mockResolvedValue({ ok: true, items: [] })
-  mockLf.mockResolvedValue({ ok: true, items: [] })
   vi.stubEnv("ENABLE_EXTERNAL_BAND_SUGGEST", "true")
-  vi.stubEnv("ENABLE_LASTFM", "true")
   vi.spyOn(console, "warn").mockImplementation(() => {})
   vi.spyOn(console, "error").mockImplementation(() => {})
 })
@@ -85,40 +80,12 @@ describe("searchBandsWithSuggestions", () => {
     const again = await searchBandsWithSuggestions("zzzzqqq", 10)
 
     expect(mockMb).toHaveBeenCalledTimes(1)
-    expect(mockLf).toHaveBeenCalledTimes(1)
     expect(again).toEqual({ results: [], externalUnavailable: false })
-  })
-
-  it("keeps good results and caches only the healthy source when one fails", async () => {
-    mockMb.mockResolvedValue({ ok: false })
-    mockLf.mockResolvedValue({ ok: true, items: [{ name: "Metallica" }] })
-
-    const first = await searchBandsWithSuggestions("metallica", 10)
-    expect(first.externalUnavailable).toBe(false)
-    expect(first.results).toHaveLength(1)
-
-    await searchBandsWithSuggestions("metallica", 10)
-    expect(mockMb).toHaveBeenCalledTimes(2) // failure not stored
-    expect(mockLf).toHaveBeenCalledTimes(1) // success stored
-  })
-
-  it("flags unavailable when one source fails and the other has zero hits", async () => {
-    mockLf.mockResolvedValue({ ok: false })
-    const res = await searchBandsWithSuggestions("nothing", 10)
-    expect(res).toEqual({ results: [], externalUnavailable: true })
-  })
-
-  it("flags unavailable when every source fails", async () => {
-    mockMb.mockResolvedValue({ ok: false })
-    mockLf.mockResolvedValue({ ok: false })
-    const res = await searchBandsWithSuggestions("metallica", 10)
-    expect(res.externalUnavailable).toBe(true)
   })
 
   it("still returns local matches and the flag when externals fail", async () => {
     mockSearchBands.mockResolvedValue([dbBand])
     mockMb.mockResolvedValue({ ok: false })
-    mockLf.mockResolvedValue({ ok: false })
 
     const res = await searchBandsWithSuggestions("local", 10)
     expect(res.results).toEqual([{ kind: "db", ...dbBand }])
@@ -135,14 +102,6 @@ describe("searchBandsWithSuggestions", () => {
       externalUnavailable: false,
     })
     expect(mockMb).not.toHaveBeenCalled()
-    expect(mockLf).not.toHaveBeenCalled()
-  })
-
-  it("does not call Last.fm when ENABLE_LASTFM is off", async () => {
-    vi.stubEnv("ENABLE_LASTFM", "false")
-    await searchBandsWithSuggestions("metallica", 10)
-    expect(mockLf).not.toHaveBeenCalled()
-    expect(mockMb).toHaveBeenCalledTimes(1)
   })
 
   it("reports unexpected errors to Sentry without query text and flags unavailable", async () => {
@@ -167,16 +126,17 @@ describe("searchBandsWithSuggestions", () => {
 })
 
 describe("mergeBandSearchResults", () => {
-  const mb = [
+  const suggestions = [
     { mbid: "m1", name: "Alpha" },
     { mbid: "m2", name: "Beta" },
+    { mbid: "m3", name: "beta" },
+    { mbid: "m4", name: "Gamma" },
   ]
-  const lf = [{ name: "beta" }, { name: "Gamma" }]
 
   it("lists local bands first and drops external duplicates of earlier rows", () => {
     const out = mergeBandSearchResults(
       [{ ...dbBand, name: "Alpha" }],
-      { mb, lf },
+      suggestions,
       10
     )
     expect(out.map((r) => [r.kind, r.name])).toEqual([
@@ -189,22 +149,14 @@ describe("mergeBandSearchResults", () => {
   it("drops a repeated local band", () => {
     const out = mergeBandSearchResults(
       [dbBand, { ...dbBand, id: "b2" }],
-      { mb: [], lf: [] },
+      [],
       10
     )
     expect(out).toHaveLength(1)
   })
 
-  it.each([
-    [1, "db"],
-    [2, "musicbrainz"],
-    [4, "lastfm"],
-  ])("stops at the limit (%i)", (limit) => {
-    const out = mergeBandSearchResults(
-      [dbBand],
-      { mb, lf: [{ name: "Gamma" }, { name: "Delta" }] },
-      limit
-    )
+  it.each([1, 2, 4])("stops at the limit (%i)", (limit) => {
+    const out = mergeBandSearchResults([dbBand], suggestions, limit)
     expect(out).toHaveLength(limit)
   })
 })

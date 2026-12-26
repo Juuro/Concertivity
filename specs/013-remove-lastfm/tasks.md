@@ -28,8 +28,8 @@
 
 - [X] T002 In `src/utils/musicbrainz.ts`, move the code that `getArtistImageUrl` and `getArtistWebsiteUrl` duplicate (switch and blank-name guard, cooldown, result cache, pending requests, request slot, 503 and network retries, error logging) into one internal runner used by both. Keep results, log wording, retry counts and caching as they are
 - [X] T003 Run `src/utils/__tests__/musicbrainz-enrichment.test.ts` and `src/utils/__tests__/musicbrainz.test.ts` unchanged against T002; all tests pass without edits
-- [ ] T004 In `src/utils/musicbrainz.ts`, add the remembered artist: key is the trimmed lower-case band name, value is matched name, Wikidata id and homepage, or "no such artist"; "Lives 10 minutes, at most 500 entries, one per instance". Failures are not remembered. Wait for the MusicBrainz request window only when a request is really sent. Use it in the image and website lookups. Write the tests from T005 first
-- [ ] T005 In `src/utils/__tests__/musicbrainz-enrichment.test.ts`, test T004: image plus website cause 2 MusicBrainz requests, an entry expires after 10 minutes, a failure is not remembered, the oldest entry goes when the limit is reached. Adjust existing tests only where they count requests
+- [X] T004 In `src/utils/musicbrainz.ts`, add the remembered artist: key is the trimmed lower-case band name, value is matched name, Wikidata id and homepage, or "no such artist"; "Lives 10 minutes, at most 500 entries, one per instance". Failures are not remembered. Wait for the MusicBrainz request window only when a request is really sent. Use it in the image and website lookups. Write the tests from T005 first
+- [X] T005 In `src/utils/__tests__/musicbrainz-enrichment.test.ts`, test T004: image plus website cause 2 MusicBrainz requests, an entry expires after 10 minutes, a failure is not remembered, the oldest entry goes when the limit is reached. Adjust existing tests only where they count requests
 - [ ] T006 In `src/lib/bands.ts`, export one filter for bands without genres that matches an empty list or null (`OR` of `isEmpty: true` and `equals: null`), with a comment saying that `isEmpty` alone misses null
 
 **Checkpoint**: Image and website enrichment work as before with half the MusicBrainz requests.
@@ -44,17 +44,17 @@
 
 ### Tests
 
-- [ ] T007 [P] [US1] In `src/lib/__tests__/bandSearchMerge.test.ts`, remove the Last.fm cases and cover: suggestions only from MusicBrainz with `source: "musicbrainz"`, unchanged results with `ENABLE_EXTERNAL_BAND_SUGGEST` off, `externalUnavailable` true when MusicBrainz fails and false for zero hits
-- [ ] T008 [P] [US1] In `app/api/lookups.test.ts`, cover `GET /api/bands/validate`: near miss returns `correctedName`; match ignoring case has none; no match and an error both return `{ "found": false }`; `source` is `"musicbrainz"`
-- [ ] T009 [P] [US1] In `src/components/BandAutocomplete/BandAutocomplete.test.tsx`, remove Last.fm fixtures and check the "MusicBrainz" label
+- [X] T007 [P] [US1] In `src/lib/__tests__/bandSearchMerge.test.ts`, remove the Last.fm cases and cover: suggestions only from MusicBrainz with `source: "musicbrainz"`, unchanged results with `ENABLE_EXTERNAL_BAND_SUGGEST` off, `externalUnavailable` true when MusicBrainz fails and false for zero hits
+- [X] T008 [P] [US1] In `app/api/lookups.test.ts`, cover `GET /api/bands/validate`: near miss returns `correctedName`; match ignoring case has none; no match and an error both return `{ "found": false }`; `source` is `"musicbrainz"`
+- [X] T009 [P] [US1] In `src/components/BandAutocomplete/BandAutocomplete.test.tsx`, remove Last.fm fixtures and check the "MusicBrainz" label
 
 ### Implementation
 
-- [ ] T010 [US1] In `src/lib/bandSearchMerge.ts`, remove the Last.fm source, its cache, cap and switch check; keep caching and failure handling for MusicBrainz as they are
-- [ ] T011 [US1] In `src/types/bandSearch.ts`, narrow `BandSearchSuggestionItem.source` to `"musicbrainz"`
-- [ ] T012 [P] [US1] In `app/api/bands/validate/route.ts`, remove the Last.fm fallback
-- [ ] T013 [P] [US1] In `src/components/BandAutocomplete/BandAutocomplete.tsx`, always label suggestions "MusicBrainz"
-- [ ] T014 [P] [US1] In `src/components/ConcertForm/ConcertForm.tsx`, change the warning to: "{name}" was not found on MusicBrainz. Are you sure the name is correct?
+- [X] T010 [US1] In `src/lib/bandSearchMerge.ts`, remove the Last.fm source, its cache, cap and switch check; keep caching and failure handling for MusicBrainz as they are
+- [X] T011 [US1] In `src/types/bandSearch.ts`, narrow `BandSearchSuggestionItem.source` to `"musicbrainz"`
+- [X] T012 [P] [US1] In `app/api/bands/validate/route.ts`, remove the Last.fm fallback
+- [X] T013 [P] [US1] In `src/components/BandAutocomplete/BandAutocomplete.tsx`, always label suggestions "MusicBrainz"
+- [X] T014 [P] [US1] In `src/components/ConcertForm/ConcertForm.tsx`, change the warning to: "{name}" was not found on MusicBrainz. Are you sure the name is correct?
 
 **Checkpoint**: User story 1 works and can be tested alone.
 

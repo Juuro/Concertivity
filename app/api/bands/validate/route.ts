@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { searchMusicBrainzArtist } from "@/utils/musicbrainz"
-import { getArtistInfo } from "@/utils/lastfm"
 import { enforceRateLimit } from "@/lib/rate-limit"
 import { nameCheckQuery } from "@/lib/validations/lists"
 import { parseQuery } from "@/lib/validations/request"
@@ -25,7 +24,6 @@ export async function GET(request: NextRequest) {
   const trimmedName = parsed.data.name
 
   try {
-    // Primary: MusicBrainz artist search
     const mbResult = await searchMusicBrainzArtist(trimmedName)
 
     if (mbResult) {
@@ -39,21 +37,6 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    // Fallback: Last.fm with autocorrect
-    const lastfmResult = await getArtistInfo(trimmedName)
-
-    if (lastfmResult) {
-      const isExactMatch =
-        lastfmResult.name.toLowerCase() === trimmedName.toLowerCase()
-      return NextResponse.json({
-        found: true,
-        name: lastfmResult.name,
-        correctedName: isExactMatch ? undefined : lastfmResult.name,
-        source: "lastfm",
-      })
-    }
-
-    // Not found in either source
     return NextResponse.json({ found: false })
   } catch (error) {
     Sentry.captureException(error)

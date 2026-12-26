@@ -249,18 +249,6 @@ describe.each([
   })
 })
 
-describe("GET /api/bands/validate fallback", () => {
-  test("uses Last.fm when MusicBrainz has nothing", async () => {
-    mocks.getArtistInfo.mockResolvedValue({ name: "Tool" })
-    const call = async (name: string) =>
-      (
-        await bandValidate.GET(request(`/api/bands/validate?name=${name}`))
-      ).json()
-    expect((await call("tool")).source).toBe("lastfm")
-    expect((await call("Tol")).correctedName).toBe("Tool")
-  })
-})
-
 describe("/api/concerts/[id]", () => {
   const get = () => concertById.GET(request("/api/concerts/c1"), idParams)
   const put = (body: unknown) =>

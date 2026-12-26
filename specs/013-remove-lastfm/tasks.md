@@ -142,7 +142,7 @@
 - [ ] T043 [P] Replace the Last.fm label in `admin-dashboard.pen` with "Missing genres", using the Pencil tools only. If they are unavailable, leave the file and say so in the pull request
 - [X] T044 Run the leftover search from `specs/013-remove-lastfm/quickstart.md` and clear every hit it does not allow. Confirm that `proxy.ts` needs no change and that no `concert-statistics` revalidation call was changed
 - [X] T045 Run `yarn lint`, `yarn tsc --noEmit`, `yarn test` and `yarn build`; all pass
-- [ ] T046 Do the manual checks in `specs/013-remove-lastfm/quickstart.md` on a local database, including the 20-band genre check (SC-003) and screenshots of the admin tab and a band page
+- [X] T046 Do the manual checks in `specs/013-remove-lastfm/quickstart.md` on a local database, including the 20-band genre check (SC-003) and screenshots of the admin tab and a band page
 
 ---
 

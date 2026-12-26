@@ -17,7 +17,7 @@ Admin only: 401 without a session, 403 for other users. Paging as on the other b
 }
 ```
 
-Sorted by name. `total` counts every band without genres. `GET /api/admin/bands/missing-lastfm` answers 404.
+Sorted by name. `total` counts every band without genres. `GET /api/admin/bands/missing-lastfm` answers 405, since the path now falls to `/api/admin/bands/[id]`, which has no GET.
 
 ## `GET /api/admin/stats`
 

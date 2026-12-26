@@ -26,7 +26,7 @@ Check whether a dev server already runs before `yarn dev`. Use only a local data
 5. Remove the genres of "Die Ärzte" and enrich it from Admin → Bands → "Missing genres". After a reload it is gone from the list, and its page shows "punk rock".
 6. Enrich a made-up band from that list. After a reload it is still there.
 7. Compare the list total with `bandsWithoutGenres` from `/api/admin/stats`.
-8. Open `/api/admin/bands/missing-lastfm`: 404.
+8. Open `/api/admin/bands/missing-lastfm`: 405. The path now falls to `/api/admin/bands/[id]`, which has no GET.
 9. Open a band that has an image: no retry button. Remove the image: the button appears.
 10. Read `/privacy`: no Last.fm; MusicBrainz, Wikidata and Wikimedia Commons are named.
 11. Genre coverage (SC-003): create 20 well-known bands and enrich them with "Enrich Selected". At least 16 get 1 to 5 genres.

@@ -18,7 +18,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Run `yarn install`, `yarn prisma generate`, `yarn lint`, `yarn tsc --noEmit` and `yarn test` on the untouched branch. List failures that already exist in the pull request, so they are not mistaken for regressions
+- [X] T001 Run `yarn install`, `yarn prisma generate`, `yarn lint`, `yarn tsc --noEmit` and `yarn test` on the untouched branch. List failures that already exist in the pull request, so they are not mistaken for regressions
 
 ---
 
@@ -26,8 +26,8 @@
 
 **Purpose**: One shared path to MusicBrainz and one definition of "without genres". T002 and T003 go into their own commit, with no change in behaviour.
 
-- [ ] T002 In `src/utils/musicbrainz.ts`, move the code that `getArtistImageUrl` and `getArtistWebsiteUrl` duplicate (switch and blank-name guard, cooldown, result cache, pending requests, request slot, 503 and network retries, error logging) into one internal runner used by both. Keep results, log wording, retry counts and caching as they are
-- [ ] T003 Run `src/utils/__tests__/musicbrainz-enrichment.test.ts` and `src/utils/__tests__/musicbrainz.test.ts` unchanged against T002; all tests pass without edits
+- [X] T002 In `src/utils/musicbrainz.ts`, move the code that `getArtistImageUrl` and `getArtistWebsiteUrl` duplicate (switch and blank-name guard, cooldown, result cache, pending requests, request slot, 503 and network retries, error logging) into one internal runner used by both. Keep results, log wording, retry counts and caching as they are
+- [X] T003 Run `src/utils/__tests__/musicbrainz-enrichment.test.ts` and `src/utils/__tests__/musicbrainz.test.ts` unchanged against T002; all tests pass without edits
 - [ ] T004 In `src/utils/musicbrainz.ts`, add the remembered artist: key is the trimmed lower-case band name, value is matched name, Wikidata id and homepage, or "no such artist"; "Lives 10 minutes, at most 500 entries, one per instance". Failures are not remembered. Wait for the MusicBrainz request window only when a request is really sent. Use it in the image and website lookups. Write the tests from T005 first
 - [ ] T005 In `src/utils/__tests__/musicbrainz-enrichment.test.ts`, test T004: image plus website cause 2 MusicBrainz requests, an entry expires after 10 minutes, a failure is not remembered, the oldest entry goes when the limit is reached. Adjust existing tests only where they count requests
 - [ ] T006 In `src/lib/bands.ts`, export one filter for bands without genres that matches an empty list or null (`OR` of `isEmpty: true` and `equals: null`), with a comment saying that `isEmpty` alone misses null

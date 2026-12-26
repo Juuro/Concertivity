@@ -484,15 +484,30 @@ async function getWikimediaCommonsUrl(
   return imageInfo?.thumburl || imageInfo?.url || null
 }
 
+/** One kind of per-artist lookup; `runArtistLookup` adds everything around it. */
+interface ArtistLookup<T> {
+  /** Named in the error log, e.g. "image". */
+  subject: string
+  /** Added after the artist name in the other logs, e.g. " (website)". */
+  logSuffix: string
+  cache: Map<string, T | null>
+  pending: Map<string, Promise<T | null>>
+  fetch: (artistName: string) => Promise<T | null>
+}
+
 /**
- * Fetch a CC-licensed artist image URL via MusicBrainz → Wikidata → Wikimedia Commons.
+ * Run a lookup behind the feature flag, the rate-limit cooldown, the result
+ * cache, in-flight deduplication, the shared request slot and bounded retries.
  *
- * Returns a thumbnail URL from upload.wikimedia.org or null if no image was found.
+ * Resolves to null when nothing was found or the lookup failed; never rejects.
  */
-export async function getArtistImageUrl(
+async function runArtistLookup<T>(
+  lookup: ArtistLookup<T>,
   artistName: string,
-  retryCount = 0
-): Promise<string | null> {
+  retryCount: number
+): Promise<T | null> {
+  const { subject, logSuffix, cache, pending } = lookup
+
   if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_MUSICBRAINZ, true)) {
     return null
   }
@@ -515,16 +530,16 @@ export async function getArtistImageUrl(
   const cacheKey = artistName.toLowerCase().trim()
 
   // Return cached result
-  if (imageCache.has(cacheKey)) {
-    return imageCache.get(cacheKey) ?? null
+  if (cache.has(cacheKey)) {
+    return cache.get(cacheKey) ?? null
   }
 
   // Return pending request
-  if (pendingRequests.has(cacheKey)) {
-    return pendingRequests.get(cacheKey)!
+  if (pending.has(cacheKey)) {
+    return pending.get(cacheKey)!
   }
 
-  const requestPromise = (async (): Promise<string | null> => {
+  const requestPromise = (async (): Promise<T | null> => {
     await acquireRequestSlot()
     try {
       // Re-check circuit breaker inside slot
@@ -534,32 +549,9 @@ export async function getArtistImageUrl(
 
       await waitForNextRequestWindow()
 
-      // Step 1: Search MusicBrainz for the artist
-      const searchResult = await searchMusicBrainzArtist(artistName)
-      if (!searchResult) {
-        console.warn(`Artist "${artistName}" not found in MusicBrainz`)
-        imageCache.set(cacheKey, null)
-        return null
-      }
-
-      // Step 2: Look up relations to find Wikidata ID
-      const artistData = await lookupMusicBrainzArtist(searchResult.mbid)
-      if (!artistData.wikidataId) {
-        imageCache.set(cacheKey, null)
-        return null
-      }
-
-      // Step 3: Get image filename from Wikidata
-      const filename = await getWikidataImageFilename(artistData.wikidataId)
-      if (!filename) {
-        imageCache.set(cacheKey, null)
-        return null
-      }
-
-      // Step 4: Get thumbnail URL from Wikimedia Commons
-      const imageUrl = await getWikimediaCommonsUrl(filename)
-      imageCache.set(cacheKey, imageUrl)
-      return imageUrl
+      const result = await lookup.fetch(artistName)
+      cache.set(cacheKey, result)
+      return result
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error)
 
@@ -576,21 +568,23 @@ export async function getArtistImageUrl(
             60_000
           )
           console.warn(
-            `MusicBrainz rate limit for "${artistName}". Retrying after ${backoffDelay}ms...`
+            `MusicBrainz rate limit for "${artistName}"${logSuffix}. Retrying after ${backoffDelay}ms...`
           )
 
-          pendingRequests.delete(cacheKey)
+          pending.delete(cacheKey)
           await sleep(backoffDelay)
           globalRateLimitUntil = Math.max(
             globalRateLimitUntil,
             Date.now() + backoffDelay
           )
 
-          return getArtistImageUrl(artistName, retryCount + 1)
+          return runArtistLookup(lookup, artistName, retryCount + 1)
         }
 
-        console.warn(`MusicBrainz rate limit for "${artistName}". Skipping.`)
-        imageCache.set(cacheKey, null)
+        console.warn(
+          `MusicBrainz rate limit for "${artistName}"${logSuffix}. Skipping.`
+        )
+        cache.set(cacheKey, null)
         return null
       }
 
@@ -599,38 +593,90 @@ export async function getArtistImageUrl(
         if (retryCount < MAX_NETWORK_RETRIES) {
           const retryDelay = 1000 * Math.pow(2, retryCount) // 1s, 2s, 4s
           console.warn(
-            `MusicBrainz network error for "${artistName}". Retrying after ${retryDelay}ms... (attempt ${retryCount + 1}/${MAX_NETWORK_RETRIES})`
+            `MusicBrainz network error for "${artistName}"${logSuffix}. Retrying after ${retryDelay}ms... (attempt ${retryCount + 1}/${MAX_NETWORK_RETRIES})`
           )
 
-          pendingRequests.delete(cacheKey)
+          pending.delete(cacheKey)
           await sleep(retryDelay)
-          return getArtistImageUrl(artistName, retryCount + 1)
+          return runArtistLookup(lookup, artistName, retryCount + 1)
         }
 
         console.error(
-          `MusicBrainz network error for "${artistName}" after ${MAX_NETWORK_RETRIES} retries. Giving up.`
+          `MusicBrainz network error for "${artistName}"${logSuffix} after ${MAX_NETWORK_RETRIES} retries. Giving up.`
         )
         // Don't cache transient errors - allow retry on next page visit
         return null
       }
 
       console.error(
-        `Error fetching MusicBrainz image for "${artistName}":`,
+        `Error fetching MusicBrainz ${subject} for "${artistName}":`,
         error
       )
-      // Only cache permanent errors (non-network failures)
-      if (!isRetryableNetworkError(error)) {
-        imageCache.set(cacheKey, null)
-      }
+      // Permanent (non-network) failure
+      cache.set(cacheKey, null)
       return null
     } finally {
-      pendingRequests.delete(cacheKey)
+      pending.delete(cacheKey)
       releaseRequestSlot()
     }
   })()
 
-  pendingRequests.set(cacheKey, requestPromise)
+  pending.set(cacheKey, requestPromise)
   return requestPromise
+}
+
+const imageLookup: ArtistLookup<string> = {
+  subject: "image",
+  logSuffix: "",
+  cache: imageCache,
+  pending: pendingRequests,
+  fetch: async (artistName) => {
+    // Step 1: Search MusicBrainz for the artist
+    const searchResult = await searchMusicBrainzArtist(artistName)
+    if (!searchResult) {
+      console.warn(`Artist "${artistName}" not found in MusicBrainz`)
+      return null
+    }
+
+    // Step 2: Look up relations to find Wikidata ID
+    const artistData = await lookupMusicBrainzArtist(searchResult.mbid)
+    if (!artistData.wikidataId) return null
+
+    // Step 3: Get image filename from Wikidata
+    const filename = await getWikidataImageFilename(artistData.wikidataId)
+    if (!filename) return null
+
+    // Step 4: Get thumbnail URL from Wikimedia Commons
+    return getWikimediaCommonsUrl(filename)
+  },
+}
+
+const websiteLookup: ArtistLookup<string> = {
+  subject: "website",
+  logSuffix: " (website)",
+  cache: websiteCache,
+  pending: websitePendingRequests,
+  fetch: async (artistName) => {
+    // Step 1: Search MusicBrainz for the artist
+    const searchResult = await searchMusicBrainzArtist(artistName)
+    if (!searchResult) return null
+
+    // Step 2: Look up relations to find official homepage
+    const artistData = await lookupMusicBrainzArtist(searchResult.mbid)
+    return artistData.officialHomepage
+  },
+}
+
+/**
+ * Fetch a CC-licensed artist image URL via MusicBrainz → Wikidata → Wikimedia Commons.
+ *
+ * Returns a thumbnail URL from upload.wikimedia.org or null if no image was found.
+ */
+export async function getArtistImageUrl(
+  artistName: string,
+  retryCount = 0
+): Promise<string | null> {
+  return runArtistLookup(imageLookup, artistName, retryCount)
 }
 
 /**
@@ -642,129 +688,5 @@ export async function getArtistWebsiteUrl(
   artistName: string,
   retryCount = 0
 ): Promise<string | null> {
-  if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_MUSICBRAINZ, true)) {
-    return null
-  }
-
-  if (!artistName.trim()) {
-    return null
-  }
-
-  // Global circuit breaker
-  if (Date.now() < globalRateLimitUntil) {
-    if (Date.now() - lastGlobalRateLimitLogAt > 10_000) {
-      lastGlobalRateLimitLogAt = Date.now()
-      console.warn(
-        `MusicBrainz calls paused due to recent rate limiting (cooldown ends in ${Math.max(0, globalRateLimitUntil - Date.now())}ms)`
-      )
-    }
-    return null
-  }
-
-  const cacheKey = artistName.toLowerCase().trim()
-
-  // Return cached result
-  if (websiteCache.has(cacheKey)) {
-    return websiteCache.get(cacheKey) ?? null
-  }
-
-  // Return pending request
-  if (websitePendingRequests.has(cacheKey)) {
-    return websitePendingRequests.get(cacheKey)!
-  }
-
-  const requestPromise = (async (): Promise<string | null> => {
-    await acquireRequestSlot()
-    try {
-      // Re-check circuit breaker inside slot
-      if (Date.now() < globalRateLimitUntil) {
-        return null
-      }
-
-      await waitForNextRequestWindow()
-
-      // Step 1: Search MusicBrainz for the artist
-      const searchResult = await searchMusicBrainzArtist(artistName)
-      if (!searchResult) {
-        websiteCache.set(cacheKey, null)
-        return null
-      }
-
-      // Step 2: Look up relations to find official homepage
-      const artistData = await lookupMusicBrainzArtist(searchResult.mbid)
-      websiteCache.set(cacheKey, artistData.officialHomepage)
-      return artistData.officialHomepage
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error)
-
-      // Handle MusicBrainz rate limiting (HTTP 503)
-      if (/rate limit|503/i.test(message)) {
-        globalRateLimitUntil = Math.max(
-          globalRateLimitUntil,
-          Date.now() + GLOBAL_RATE_LIMIT_COOLDOWN
-        )
-
-        if (retryCount < MAX_RATE_LIMIT_RETRIES) {
-          const backoffDelay = Math.min(
-            RATE_LIMIT_RETRY_DELAY * Math.pow(2, retryCount),
-            60_000
-          )
-          console.warn(
-            `MusicBrainz rate limit for "${artistName}" (website). Retrying after ${backoffDelay}ms...`
-          )
-
-          websitePendingRequests.delete(cacheKey)
-          await sleep(backoffDelay)
-          globalRateLimitUntil = Math.max(
-            globalRateLimitUntil,
-            Date.now() + backoffDelay
-          )
-
-          return getArtistWebsiteUrl(artistName, retryCount + 1)
-        }
-
-        console.warn(
-          `MusicBrainz rate limit for "${artistName}" (website). Skipping.`
-        )
-        websiteCache.set(cacheKey, null)
-        return null
-      }
-
-      // Handle transient network errors (ECONNRESET, timeouts, etc.)
-      if (isRetryableNetworkError(error)) {
-        if (retryCount < MAX_NETWORK_RETRIES) {
-          const retryDelay = 1000 * Math.pow(2, retryCount) // 1s, 2s, 4s
-          console.warn(
-            `MusicBrainz network error for "${artistName}" (website). Retrying after ${retryDelay}ms... (attempt ${retryCount + 1}/${MAX_NETWORK_RETRIES})`
-          )
-
-          websitePendingRequests.delete(cacheKey)
-          await sleep(retryDelay)
-          return getArtistWebsiteUrl(artistName, retryCount + 1)
-        }
-
-        console.error(
-          `MusicBrainz network error for "${artistName}" (website) after ${MAX_NETWORK_RETRIES} retries. Giving up.`
-        )
-        // Don't cache transient errors - allow retry on next page visit
-        return null
-      }
-
-      console.error(
-        `Error fetching MusicBrainz website for "${artistName}":`,
-        error
-      )
-      // Only cache permanent errors (non-network failures)
-      if (!isRetryableNetworkError(error)) {
-        websiteCache.set(cacheKey, null)
-      }
-      return null
-    } finally {
-      websitePendingRequests.delete(cacheKey)
-      releaseRequestSlot()
-    }
-  })()
-
-  websitePendingRequests.set(cacheKey, requestPromise)
-  return requestPromise
+  return runArtistLookup(websiteLookup, artistName, retryCount)
 }

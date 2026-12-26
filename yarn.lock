@@ -4469,7 +4469,6 @@ __metadata:
     eslint-config-next: "npm:^16.2.7"
     husky: "npm:^9.1.7"
     jsdom: "npm:^29.1.1"
-    lastfm-ts-api: "npm:^1.0.0"
     lint-staged: "npm:^16.4.0"
     maplibre-gl: "npm:^6.4.1"
     next: "npm:~16.4.5"
@@ -6772,13 +6771,6 @@ __metadata:
   dependencies:
     language-subtag-registry: "npm:^0.3.20"
   checksum: 10c0/9ab911213c4bd8bd583c850201c17794e52cb0660d1ab6e32558aadc8324abebf6844e46f92b80a5d600d0fbba7eface2c207bfaf270a1c7fd539e4c3a880bff
-  languageName: node
-  linkType: hard
-
-"lastfm-ts-api@npm:^1.0.0":
-  version: 1.0.2
-  resolution: "lastfm-ts-api@npm:1.0.2"
-  checksum: 10c0/92e58bb1be796230f4dd7cf49cb45a6b022b64789c61183a5415c0c42f5c1e014cb14c1e35281a68ea59e7e7ede56bfa8a8f813e6a1e93fdf8cea70eaf827070
   languageName: node
   linkType: hard
 

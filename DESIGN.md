@@ -70,4 +70,4 @@ The brand is vibrant, energetic, and clean, reflecting the excitement of live mu
 
 - **Responsive Design:** Must work seamlessly on mobile (for logging at the show) and desktop (for deep diving into stats).
 - **Social Sharing:** Features to generate "wrapped" style graphics for Instagram/Twitter sharing.
-- **Integrations:** Potential for Spotify/Last.fm integration to suggest shows based on listening history.
+- **Integrations:** Potential for Spotify integration to suggest shows based on listening history.

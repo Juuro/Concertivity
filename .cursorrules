@@ -73,14 +73,12 @@ When Cursor auto-generates a Git commit message for this repository:
 
 - In .env feature flags can turned on or turned off
   - There are currently these feature flags:
-  - ENABLE_LASTFM
   - ENABLE_GEOCODING
   - ENABLE_MUSICBRAINZ
   - ENABLE_EXTERNAL_BAND_SUGGEST
   - ENABLE_MAP_PAGE
 
-### Last.fm for artist genres
+### External data
 
-- Optional prebuild: `yarn tsx --env-file=.env scripts/prefetch-lastfm.ts` loads band names from Postgres and writes `.next/cache/lastfm-artists.json` (fallback `.cache/lastfm-artists.json`).
 - Reverse geocoding: `yarn tsx --env-file=.env scripts/prefetch-geocoding.ts` loads concert coordinates from Postgres and fills the geocoding cache used by `src/utils/data.ts` during `getGeocodingData`.
-- At runtime, Last.fm enrichment uses `src/utils/lastfm.ts` and band fields from Prisma when `ENABLE_LASTFM=true` (no direct Last.fm calls from pages).
+- Band images, websites and genres come from MusicBrainz, Wikidata and Wikimedia Commons through `src/utils/musicbrainz.ts` when `ENABLE_MUSICBRAINZ=true` (see ADR 0006). Pages read band fields from Prisma.

@@ -272,17 +272,13 @@ describe("band merge", () => {
   const full = {
     imageUrl: "i",
     websiteUrl: "w",
-    lastfmUrl: "l",
     genres: ["rock"],
-    bio: "b",
     _count: { concerts: 1 },
   }
   const empty = {
     imageUrl: null,
     websiteUrl: null,
-    lastfmUrl: null,
     genres: [],
-    bio: null,
     _count: { concerts: 0 },
   }
   const run = () => merge(post({ sourceId: "s", targetId: "t" }))
@@ -354,7 +350,6 @@ describe("bands without genres", () => {
     fn("band.count").mockClear()
     const body = await (await stats()).json()
     expect(body.bandsWithoutGenres).toBe(3)
-    expect(body).not.toHaveProperty("bandsWithoutLastfm")
     expect(fn("band.count")).toHaveBeenCalledWith({ where })
   })
 })

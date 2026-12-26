@@ -72,14 +72,14 @@ beforeEach(() => {
 })
 
 describe("band page", () => {
-  test("shows the first five genres and nothing about Last.fm", async () => {
+  test("shows the first five genres and no other link or text about the band", async () => {
     const genres = ["one", "two", "three", "four", "five", "six"]
     const { container } = await open({ genres })
     for (const genre of genres.slice(0, 5)) {
       expect(screen.getByText(genre)).toBeInTheDocument()
     }
     expect(screen.queryByText("six")).not.toBeInTheDocument()
-    expect(container.innerHTML).not.toMatch(/last\.?fm/i)
+    expect(container.querySelectorAll("a")).toHaveLength(0)
   })
 
   test("offers admins a retry only when the image is missing", async () => {

@@ -103,8 +103,8 @@ describe('featureFlags', () => {
   });
 
   it('test_isFeatureEnabled_when_env_var_true_returns_true', () => {
-    vi.stubEnv('ENABLE_LASTFM', 'true');
-    expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_LASTFM)).toBe(true);
+    vi.stubEnv('ENABLE_MUSICBRAINZ', 'true');
+    expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_MUSICBRAINZ)).toBe(true);
   });
 });
 ```
@@ -117,55 +117,29 @@ describe('featureFlags', () => {
 
 **CRITICAL: All external APIs MUST be mocked.** Never make real API calls in tests.
 
-Mock entire modules using `vi.mock()`:
+Stub `fetch` and answer by URL:
 
 ```typescript
 import { vi } from 'vitest';
+import { searchMusicBrainzArtist } from '@/utils/musicbrainz';
 
-// Mock the external library
-vi.mock('lastfm-ts-api', () => ({
-  LastFMArtist: vi.fn().mockImplementation((apiKey: string) => ({
-    getInfo: vi.fn((params, callback) => {
-      callback(null, {
-        name: params.artist,
-        url: 'https://www.last.fm/music/MockBand',
-        image: [{ size: 'large', '#text': 'https://example.com/mock.jpg' }],
-      });
-    }),
-  })),
-}));
+it('test_searchMusicBrainzArtist_when_api_succeeds_returns_match', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () =>
+    Response.json({ artists: [{ id: 'mbid-1', name: 'Radiohead', score: 100 }] })
+  ));
 
-it('test_getArtistInfo_when_api_succeeds_returns_artist_data', async () => {
-  vi.stubEnv('ENABLE_LASTFM', 'true');
-  vi.stubEnv('LASTFM_API_KEY', 'test-api-key');
-
-  const result = await getArtistInfo('Radiohead');
-
-  expect(result).toEqual({
+  await expect(searchMusicBrainzArtist('Radiohead')).resolves.toEqual({
+    mbid: 'mbid-1',
     name: 'Radiohead',
-    url: expect.stringContaining('last.fm'),
-    image: expect.any(String),
   });
+
+  vi.unstubAllGlobals();
 });
 ```
 
-**Example:** `src/utils/__tests__/lastfm.test.ts`
+Also test error statuses, malformed bodies and timeouts. Lookups that wait between requests need `vi.useFakeTimers()`.
 
-#### Last.fm API Mocking (Special Case)
-
-The `lastfm-ts-api` library uses **callback-based API**. Mock MUST replicate the exact callback signature:
-
-```typescript
-getInfo: vi.fn((params: { artist: string; autocorrect?: 0 | 1 }, callback: (err: any, res: any) => void) => {
-  // Success case
-  callback(null, mockResponse);
-
-  // Error case
-  // callback(new Error('API Error'), null);
-})
-```
-
-Test both error and success callbacks to verify the Promise wrapper logic works correctly.
+**Example:** `src/utils/__tests__/musicbrainz-genres.test.ts`
 
 ### 4. React Components
 
@@ -218,7 +192,7 @@ Next.js `Image` and `Link` components are automatically mocked in `vitest.setup.
 
 **CRITICAL:** Never use production user data or real PII in test fixtures. This is a **MANDATORY** requirement for all tests.
 
-That does **not** mean every string must be generic: recognizable **public** band, city, or venue names in fully synthetic mocks (e.g. the Last.fm and `ConcertCard` examples above) are fine—they are not personal data when they are not copied from production and do not stand in for a real individual. User-shaped fields (email, name, notes, private location tied to a persona in the test) must stay anonymized; see **Rules** (item 3).
+That does **not** mean every string must be generic: recognizable **public** band, city, or venue names in fully synthetic mocks (e.g. the MusicBrainz and `ConcertCard` examples above) are fine—they are not personal data when they are not copied from production and do not stand in for a real individual. User-shaped fields (email, name, notes, private location tied to a persona in the test) must stay anonymized; see **Rules** (item 3).
 
 ### Anonymized Test Data Examples
 
@@ -290,10 +264,10 @@ it('test_publicProfile_respects_hideLocationPublic', async () => {
 
 ```typescript
 // ✅ Good - Mock API keys
-vi.stubEnv('LASTFM_API_KEY', 'test-api-key-12345');
+vi.stubEnv('SETLISTFM_API_KEY', 'test-api-key-12345');
 
 // ❌ Bad - Real API key
-vi.stubEnv('LASTFM_API_KEY', process.env.LASTFM_API_KEY);
+vi.stubEnv('SETLISTFM_API_KEY', process.env.SETLISTFM_API_KEY);
 ```
 
 ### Rules
@@ -301,7 +275,7 @@ vi.stubEnv('LASTFM_API_KEY', process.env.LASTFM_API_KEY);
 1. **Always use test email domains**: `test.example.com`, `example.com`
 2. **Use mock UUIDs**: `550e8400-e29b-41d4-a716-446655440000` (not production UUIDs)
 3. **Separate user data from illustrative labels**: For **users and attendance** (emails, display names, notes, venues/costs tied to a real person in the scenario), use anonymized values—e.g. "Test User", `user-*@test.example.com`, "Test Venue" when you mean a private fixture. **Public** band names, city names, or venue names that only label shared/catalog data (like examples elsewhere in this doc) are not personal data under GDPR; using recognizable names for readability is fine as long as fixtures are not copied from production and do not identify a real individual.
-4. **Mock all external APIs**: No real API calls to Last.fm, Photon, MusicBrainz
+4. **Mock all external APIs**: No real API calls to MusicBrainz, Wikidata, Photon
 5. **Public coordinates only**: Use well-known landmarks (Berlin: 52.52, 13.405)
 
 ### GDPR Compliance Checklist
@@ -314,7 +288,7 @@ Before merging tests, verify:
 - [ ] API route tests verify privacy flag filtering (if applicable)
 - [ ] No PII in test logs: log only IDs, never names/emails/locations
 - [ ] No real API keys in test environment
-- [ ] All external APIs mocked (Last.fm, Photon, MusicBrainz)
+- [ ] All external APIs mocked (MusicBrainz, Wikidata, Photon)
 
 ## Mocking Strategies
 
@@ -394,10 +368,8 @@ const mockBand = (): Prisma.BandGetPayload<{}> => ({
   slug: 'test-band-a',
   imageUrl: null,
   imageEnrichedAt: null,
-  lastfmUrl: null,
   websiteUrl: null,
   genres: [],
-  bio: null,
   createdById: 'test-user-1',
   updatedById: 'test-user-1'
 });
@@ -683,7 +655,7 @@ These items are out of scope for unit tests and documented as tech debt for futu
 ### Resilience
 
 - **Retry logic**: Not present in the concerts domain modules under `src/lib/concerts/*`. Considered follow-up work.
-- **Circuit breakers**: Not present. External API calls (Last.fm, Photon) should implement circuit breakers at the API client level.
+- **Circuit breakers**: Not present. External API calls (Photon) should implement circuit breakers at the API client level.
 
 ### Cache Invalidation
 

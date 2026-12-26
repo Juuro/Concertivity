@@ -7,6 +7,7 @@ const { prismaClientInstances, prismaPgConfigs, PrismaClient, PrismaPg } =
         accelerateUrl?: string
         adapter?: unknown
         log: string[]
+        omit?: unknown
       }
       user: { findMany: ReturnType<typeof vi.fn> }
       $connect: ReturnType<typeof vi.fn>
@@ -14,7 +15,12 @@ const { prismaClientInstances, prismaPgConfigs, PrismaClient, PrismaPg } =
     const prismaPgConfigs: Array<Record<string, unknown>> = []
 
     class MockPrismaClient {
-      opts: { accelerateUrl?: string; adapter?: unknown; log: string[] }
+      opts: {
+        accelerateUrl?: string
+        adapter?: unknown
+        log: string[]
+        omit?: unknown
+      }
       user = { findMany: vi.fn() }
       $connect = vi.fn()
 
@@ -22,6 +28,7 @@ const { prismaClientInstances, prismaPgConfigs, PrismaClient, PrismaPg } =
         accelerateUrl?: string
         adapter?: unknown
         log: string[]
+        omit?: unknown
       }) {
         this.opts = opts
         prismaClientInstances.push(this)
@@ -59,6 +66,8 @@ const RUNTIME_ENV_KEYS = [
 ] as const
 
 const ACCELERATE_URL = "prisma+postgres://accelerate.prisma-data.net/?api_key=x"
+/** Deprecated columns no query may return. */
+const OMITTED = { band: { lastfmUrl: true, bio: true } }
 const DIRECT_URL = "postgresql://user@localhost:5432/concertivity"
 
 function clearRuntimeEnv(): void {
@@ -162,6 +171,7 @@ describe("prisma lazy initialization (Accelerate mode)", () => {
     expect(PrismaPg).not.toHaveBeenCalled()
     expect(prismaClientInstances[0]?.opts.accelerateUrl).toBe(ACCELERATE_URL)
     expect(prismaClientInstances[0]?.opts.adapter).toBeUndefined()
+    expect(prismaClientInstances[0]?.opts.omit).toEqual(OMITTED)
     expect(userModel).toBe(prismaClientInstances[0]?.user)
     expect(typeof connect).toBe("function")
     expect(connect).not.toBe(prismaClientInstances[0]?.$connect)
@@ -210,6 +220,7 @@ describe("prisma lazy initialization (direct adapter mode)", () => {
     expect(prismaPgConfigs[0]).toEqual({ connectionString: DIRECT_URL })
     expect(prismaClientInstances[0]?.opts.adapter).toBeDefined()
     expect(prismaClientInstances[0]?.opts.accelerateUrl).toBeUndefined()
+    expect(prismaClientInstances[0]?.opts.omit).toEqual(OMITTED)
   })
 })
 

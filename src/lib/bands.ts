@@ -1,5 +1,4 @@
-import { prisma } from "./prisma"
-import type { Band as PrismaBand } from "@/generated/prisma/client"
+import { prisma, type BandRecord } from "./prisma"
 import { getConcertsByBand } from "./concerts/read"
 import type { TransformedConcert } from "./concerts/types"
 import {
@@ -23,7 +22,7 @@ export interface TransformedBand {
   concert?: TransformedConcert[]
 }
 
-function transformBand(band: PrismaBand): Omit<TransformedBand, "concert"> {
+function transformBand(band: BandRecord): Omit<TransformedBand, "concert"> {
   return {
     id: band.id,
     name: band.name,

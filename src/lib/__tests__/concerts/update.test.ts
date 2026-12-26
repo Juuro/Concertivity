@@ -305,7 +305,7 @@ describe("update.ts dedicated coverage", () => {
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback) => {
       if (typeof callback === "function") {
-        return callback(prisma)
+        return callback(prisma as never)
       }
       return Promise.all(callback)
     })
@@ -395,7 +395,7 @@ describe("update.ts dedicated coverage", () => {
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback) => {
       if (typeof callback === "function") {
-        return callback(prisma)
+        return callback(prisma as never)
       }
       return Promise.all(callback)
     })

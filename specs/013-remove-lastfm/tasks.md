@@ -130,18 +130,18 @@
 
 **Purpose**: Delete what nothing uses any more. Needs phases 3 to 6.
 
-- [ ] T034 Delete `src/utils/lastfm.ts`, `src/types/lastfm.ts`, `src/utils/__tests__/lastfm.test.ts` and `scripts/prefetch-lastfm.ts`; remove the export from `src/types/index.ts`
-- [ ] T035 Remove `ENABLE_LASTFM` from `src/utils/featureFlags.ts` (including the example in its comment) and `src/utils/__tests__/featureFlags.test.ts`, and the three Last.fm variables from `src/types/env.d.ts` and `.env.example`. Reword the suggestion comment in `.env.example`
-- [ ] T036 Run `yarn remove lastfm-ts-api`, which updates `package.json` and `yarn.lock`
-- [ ] T037 Remove remaining Last.fm mocks from `app/api/rate-limit-rollout.test.ts` and `app/api/rate-limited-handlers.test.ts`, and remaining mentions in comments of `src/utils/musicbrainz.ts` and `src/utils/setlistfm.ts`
-- [ ] T038 In `prisma/schema.prisma`, mark `lastfmUrl` and `bio` as deprecated in the style used for `Concert.userId`, with no other schema change. Run `yarn prisma generate` and check that `yarn prisma migrate diff` shows no database change
-- [ ] T039 In `src/lib/prisma.ts`, set the global `omit` for `lastfmUrl` and `bio` of `band` on both the Accelerate and the direct client. Adjust helper types to `Omit<Band, "lastfmUrl" | "bio">` in `src/lib/bands.ts`, `src/lib/concerts/transform.ts` and `src/lib/concerts/read.ts`
-- [ ] T040 [P] Write `docs/adr/0006-open-sources-for-music-metadata.md` from `docs/adr/template.md`: open sources only (MusicBrainz, Wikidata), why Last.fm was removed, biographies dropped, the licences (Wikidata CC0; MusicBrainz tags and genre associations CC BY-NC-SA 3.0 and therefore not used), and the open question of commercial use of the MusicBrainz API
-- [ ] T041 [P] Amend `.specify/memory/constitution.md`: remove Last.fm from principle VI and `ENABLE_LASTFM` from principle VII, bump to 1.1.1, set the amendment date
-- [ ] T042 [P] Remove Last.fm from `CLAUDE.md` (switch list), `.cursorrules`, `README.md`, `TESTING.md` (replace its mocking example with a MusicBrainz `fetch` mock) and `DESIGN.md`
+- [X] T034 Delete `src/utils/lastfm.ts`, `src/types/lastfm.ts`, `src/utils/__tests__/lastfm.test.ts` and `scripts/prefetch-lastfm.ts`; remove the export from `src/types/index.ts`
+- [X] T035 Remove `ENABLE_LASTFM` from `src/utils/featureFlags.ts` (including the example in its comment) and `src/utils/__tests__/featureFlags.test.ts`, and the three Last.fm variables from `src/types/env.d.ts` and `.env.example`. Reword the suggestion comment in `.env.example`
+- [X] T036 Run `yarn remove lastfm-ts-api`, which updates `package.json` and `yarn.lock`
+- [X] T037 Remove remaining Last.fm mocks from `app/api/rate-limit-rollout.test.ts` and `app/api/rate-limited-handlers.test.ts`, and remaining mentions in comments of `src/utils/musicbrainz.ts` and `src/utils/setlistfm.ts`
+- [X] T038 In `prisma/schema.prisma`, mark `lastfmUrl` and `bio` as deprecated in the style used for `Concert.userId`, with no other schema change. Run `yarn prisma generate` and check that `yarn prisma migrate diff` shows no database change
+- [X] T039 In `src/lib/prisma.ts`, set the global `omit` for `lastfmUrl` and `bio` of `band` on both the Accelerate and the direct client. Adjust helper types to `Omit<Band, "lastfmUrl" | "bio">` in `src/lib/bands.ts`, `src/lib/concerts/transform.ts` and `src/lib/concerts/read.ts`
+- [X] T040 [P] Write `docs/adr/0006-open-sources-for-music-metadata.md` from `docs/adr/template.md`: open sources only (MusicBrainz, Wikidata), why Last.fm was removed, biographies dropped, the licences (Wikidata CC0; MusicBrainz tags and genre associations CC BY-NC-SA 3.0 and therefore not used), and the open question of commercial use of the MusicBrainz API
+- [X] T041 [P] Amend `.specify/memory/constitution.md`: remove Last.fm from principle VI and `ENABLE_LASTFM` from principle VII, bump to 1.1.1, set the amendment date
+- [X] T042 [P] Remove Last.fm from `CLAUDE.md` (switch list), `.cursorrules`, `README.md`, `TESTING.md` (replace its mocking example with a MusicBrainz `fetch` mock) and `DESIGN.md`
 - [ ] T043 [P] Replace the Last.fm label in `admin-dashboard.pen` with "Missing genres", using the Pencil tools only. If they are unavailable, leave the file and say so in the pull request
-- [ ] T044 Run the leftover search from `specs/013-remove-lastfm/quickstart.md` and clear every hit it does not allow. Confirm that `proxy.ts` needs no change and that no `concert-statistics` revalidation call was changed
-- [ ] T045 Run `yarn lint`, `yarn tsc --noEmit`, `yarn test` and `yarn build`; all pass
+- [X] T044 Run the leftover search from `specs/013-remove-lastfm/quickstart.md` and clear every hit it does not allow. Confirm that `proxy.ts` needs no change and that no `concert-statistics` revalidation call was changed
+- [X] T045 Run `yarn lint`, `yarn tsc --noEmit`, `yarn test` and `yarn build`; all pass
 - [ ] T046 Do the manual checks in `specs/013-remove-lastfm/quickstart.md` on a local database, including the 20-band genre check (SC-003) and screenshots of the admin tab and a band page
 
 ---

@@ -1,8 +1,7 @@
 /**
- * Utility module for fetching CC-licensed artist images via
- * MusicBrainz → Wikidata → Wikimedia Commons pipeline.
+ * Utility module for artist data from open sources: names and websites from
+ * MusicBrainz, genres from Wikidata, CC-licensed images from Wikimedia Commons.
  *
- * Rate limiting follows the same patterns as lastfm.ts.
  * MusicBrainz requires max 1 request per second and a descriptive User-Agent.
  */
 

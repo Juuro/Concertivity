@@ -21,7 +21,7 @@ Check whether a dev server already runs before `yarn dev`. Use only a local data
 
 1. Add a concert and search for a band that is not in the database. Suggestions are labelled "MusicBrainz". Pick one and save.
 2. Wait a few seconds and open the band's page. It shows up to 5 genres and no Last.fm link.
-3. Type a near-miss name ("Radiohed"). The dialog offers the corrected name. Type nonsense: the warning mentions only MusicBrainz, and "Create anyway" works.
+3. Type a near-miss name ("Radio Head"). The dialog offers the corrected name. Single-letter typos ("Radiohed") find nothing, because the MusicBrainz query is not fuzzy. Type nonsense: the warning mentions only MusicBrainz, and "Create anyway" works.
 4. Set a band's genres to one value in the local database and run "Enrich" on it. The value stays.
 5. Remove the genres of "Die Ärzte" and enrich it from Admin → Bands → "Missing genres". After a reload it is gone from the list, and its page shows "punk rock".
 6. Enrich a made-up band from that list. After a reload it is still there.

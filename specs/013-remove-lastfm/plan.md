@@ -24,7 +24,7 @@ Delete the Last.fm client, its settings and every use of it. MusicBrainz alone s
 
 **Performance Goals**: At most 2 MusicBrainz requests per full enrichment (4 today), plus 2 further Wikidata requests
 
-**Constraints**: One MusicBrainz request per second; image and website results unchanged; lookups on the server only
+**Constraints**: One MusicBrainz request per second; image and website results unchanged, except that a 503 is retried once after 2 seconds and thumbnails from `thumb.wikimedia.org` are allowed (`next.config.mjs`, `proxy.ts`); lookups on the server only
 
 **Scale/Scope**: About 45 files, most of them deletions or small edits; one admin tab, the band page and three texts on screen
 

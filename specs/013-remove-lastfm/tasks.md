@@ -177,3 +177,12 @@ In each story, write the tests first and see them fail.
 **Delivery**: One pull request with one commit or more per phase. Keep T002 separate so that the move can be reviewed as a move.
 
 **After the release (owner)**: delete `ENABLE_LASTFM`, `LASTFM_API_KEY` and `LASTFM_SECRET` on Vercel.
+
+---
+
+## Phase 8: Convergence
+
+- [X] T051 CRITICAL: Raise coverage to at least 80% for lines, functions, statements and branches in every file that fails `yarn test:coverage` in CI: `src/lib/bands.ts`, `app/(protected)/admin/components/BandManagement.tsx`, `app/band/[slug]/page.tsx` and `app/api/admin/stats/route.ts`. Test real behaviour, and neither lower the threshold nor exclude files. Run `yarn test:coverage`, not only `yarn test` per Constitution: Development Workflow, quality gates (partial)
+- [X] T052 CRITICAL: In `src/utils/musicbrainz.ts`, make the artist search and artist lookup, which genres and the name check now depend on, validate the response with Zod and limit the time for reading the body (`readJsonWithTimeout`). A stalled body can hold the request slot far beyond our 10-second limit today. Do the same for the Wikidata and Commons image reads. Send the name check (`app/api/bands/validate/route.ts`) through the request slot, the one-request-per-second wait and one short 503 retry. Keep results and contracts as they are, and write the tests first per Constitution VI, FR-003 (partial)
+- [X] T053 Settle the answer of the old missing-Last.fm address: the spec asks for "not found", the application answers 405 because the path falls to `/api/admin/bands/[id]`. Recommended: correct the scenario in `specs/013-remove-lastfm/spec.md` to 405, as `contracts/api.md` already says, instead of adding a route only to return 404 per US3/AC4 (contradicts)
+- [X] T054 Record two approved changes that go beyond the documents: `thumb.wikimedia.org` in `next.config.mjs` and `proxy.ts`, and the 2-second 503 retry, which changes image and website lookups. Update FR-007 in `specs/013-remove-lastfm/spec.md` and the constraint "image and website results unchanged" in `specs/013-remove-lastfm/plan.md` per FR-007, plan: Constraints (unrequested)

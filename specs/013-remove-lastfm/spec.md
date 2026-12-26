@@ -72,7 +72,7 @@ An admin opens band management and sees a "Missing genres" list and count in pla
 1. **Given** bands with and without genres, **When** an admin opens "Missing genres", **Then** exactly the bands without genres are listed and the count in the statistics matches.
 2. **Given** a band in that list, **When** the admin enriches it and genres are found, **Then** the genres are saved and the band is no longer listed.
 3. **Given** a band in that list for which no genres are found, **When** the admin enriches it and reloads the list, **Then** the band is still listed.
-4. **Given** the old missing-Last.fm address, **When** anyone requests it, **Then** it answers "not found".
+4. **Given** the old missing-Last.fm address, **When** anyone requests it, **Then** it returns no band data and answers that the request is not allowed (405).
 5. **Given** a signed-in user who is not an admin, or a visitor, **When** they request the new list, **Then** access is refused as on the other admin lists.
 6. **Given** a band with an image but no Last.fm link, **When** an admin opens its page, **Then** no retry prompt appears; it appears only when the image is missing.
 
@@ -120,7 +120,7 @@ A visitor reads the privacy policy and finds the music services that Concertivit
 - **FR-006**: Genres MUST come from the band's Wikidata entry, using English genre names without duplicates. MusicBrainz genres and tags MUST NOT be fetched or stored. A band without a Wikidata entry, or whose entry lists no genres, MUST stay without genres.
 - **FR-006a**: Genres MUST be saved only if the matched artist's name equals the band's name, ignoring upper and lower case. This rule MUST NOT change how images and websites are matched.
 - **FR-006b**: When Wikidata lists more than 5 genres, those it marks as preferred MUST come first, then the others in the order listed, and only the first 5 MUST be saved. Genres it marks as outdated or wrong MUST be left out.
-- **FR-007**: Image and website enrichment MUST behave as before. A failed or empty genre lookup MUST NOT prevent them from being saved.
+- **FR-007**: Image and website enrichment MUST behave as before, with two exceptions approved after the live checks: thumbnails that Wikimedia now serves from `thumb.wikimedia.org` MUST be displayed, and a MusicBrainz "busy" answer (503) MUST be retried once after a short wait before lookups are paused. A failed or empty genre lookup MUST NOT prevent them from being saved.
 - **FR-007a**: Enrichment of a new band MUST run to completion even though the user's request has already been answered.
 - **FR-008**: Band pages MUST show genres whenever a band has any, independent of any stored Last.fm link.
 - **FR-009**: The system MUST NOT fetch, accept, store, return or show biographies or Last.fm links. If a caller still sends them, they MUST be ignored without refusing the request.

@@ -18,6 +18,8 @@ Facts were checked on 2026-12-26 against the code on `origin/main` and the live 
 - **Limits**: The memory is an optimisation only; a miss just repeats the lookup. It expires and is capped at 500 entries. Failures are not remembered. Image and website keep their own caches and results.
 - **Errors by service**: Only a MusicBrainz 503 starts the MusicBrainz cooldown for genre lookups. A Wikidata error ends the genre lookup with no genres. The image lookup keeps its present behaviour, where a Wikidata or Commons 503 also starts the cooldown.
 - **Changed after the live checks**: A 503 is now retried once after 2 seconds inside the request slot, and only a second one starts the 2-minute cooldown. Before, the first 503 started the cooldown and the retry after 15 seconds always fell into it.
+- **Name check**: It takes its turn in the same request slot, keeps the one-second distance and repeats once after a 503. It neither starts the cooldown nor obeys it, because it answers a single user who is waiting; a failure still means "not found".
+- **Response checks**: Every artist, Wikidata and Commons response is validated with Zod, and reading its body is limited to 10 seconds. A stalled body counts as a network error: it is retried and not remembered as a miss.
 - **Alternatives**: One combined "fetch everything" function (changes how image and website fail together); copying the 150 lines a third time.
 
 ## Name match for genres

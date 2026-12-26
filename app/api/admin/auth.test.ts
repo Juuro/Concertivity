@@ -9,7 +9,7 @@ import { GET as duplicates } from "./bands/duplicates/route"
 import { GET as enrichmentFailed } from "./bands/enrichment-failed/route"
 import { POST as merge } from "./bands/merge/route"
 import { GET as missingImages } from "./bands/missing-images/route"
-import { GET as missingLastfm } from "./bands/missing-lastfm/route"
+import { GET as missingGenres } from "./bands/missing-genres/route"
 import { POST as geocode } from "./concerts/[id]/geocode/route"
 import { POST as bulkGeocode } from "./concerts/bulk-geocode/route"
 import { GET as missingCity } from "./concerts/missing-city/route"
@@ -65,7 +65,7 @@ const handlers: [string, () => Promise<Response>][] = [
   ["failed enrichment", () => enrichmentFailed(get())],
   ["band merge", () => merge(post())],
   ["missing images", () => missingImages(get())],
-  ["missing Last.fm", () => missingLastfm(get())],
+  ["missing genres", () => missingGenres(get())],
   ["single geocode", () => geocode(post(), context)],
   ["bulk geocode", () => bulkGeocode(post())],
   ["missing city", () => missingCity(get())],

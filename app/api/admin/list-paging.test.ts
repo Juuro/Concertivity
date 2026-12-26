@@ -6,7 +6,7 @@ import { GET as activity } from "./activity/route"
 import { GET as duplicates } from "./bands/duplicates/route"
 import { GET as enrichmentFailed } from "./bands/enrichment-failed/route"
 import { GET as missingImages } from "./bands/missing-images/route"
-import { GET as missingLastfm } from "./bands/missing-lastfm/route"
+import { GET as missingGenres } from "./bands/missing-genres/route"
 import { GET as missingCity } from "./concerts/missing-city/route"
 import { GET as orphanFestivals } from "./festivals/orphans/route"
 import { GET as users } from "./users/route"
@@ -53,7 +53,7 @@ const lists: [string, Handler, number][] = [
   ["orphan bands", orphanBands, 50],
   ["orphan festivals", orphanFestivals, 50],
   ["missing city", missingCity, 50],
-  ["missing Last.fm", missingLastfm, 50],
+  ["missing genres", missingGenres, 50],
   ["missing images", missingImages, 50],
   ["failed enrichment", enrichmentFailed, 50],
 ]

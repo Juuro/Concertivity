@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs"
 import { NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
+import { BANDS_WITHOUT_GENRES } from "@/lib/bandFilters"
 import { prisma } from "@/lib/prisma"
 
 export interface AdminStats {
@@ -15,7 +16,7 @@ export interface AdminStats {
   concertsThisYear: number
   bandsWithoutImages: number
   bandsEnrichmentFailed: number
-  bandsWithoutLastfm: number
+  bandsWithoutGenres: number
   orphanedBands: number
   orphanedFestivals: number
   potentialDuplicateBands: number
@@ -81,7 +82,7 @@ export async function GET() {
       concertsThisYear,
       bandsWithoutImages,
       bandsEnrichmentFailed,
-      bandsWithoutLastfm,
+      bandsWithoutGenres,
       orphanedBands,
       orphanedFestivals,
       concertsWithoutCity,
@@ -101,9 +102,7 @@ export async function GET() {
       prisma.band.count({
         where: { imageUrl: null, imageEnrichedAt: { not: null } },
       }),
-      prisma.band.count({
-        where: { lastfmUrl: null },
-      }),
+      prisma.band.count({ where: BANDS_WITHOUT_GENRES }),
       prisma.band.count({
         where: { concerts: { none: {} } },
       }),
@@ -133,7 +132,7 @@ export async function GET() {
       concertsThisYear,
       bandsWithoutImages,
       bandsEnrichmentFailed,
-      bandsWithoutLastfm,
+      bandsWithoutGenres,
       orphanedBands,
       orphanedFestivals,
       potentialDuplicateBands,

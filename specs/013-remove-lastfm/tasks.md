@@ -100,15 +100,15 @@
 
 ### Tests
 
-- [ ] T028 [P] [US3] In `app/api/admin/auth.test.ts`, `app/api/admin/handlers.test.ts`, `app/api/admin/list-paging.test.ts` and `app/api/admin/path-values.test.ts`, replace the missing-Last.fm cases with missing genres: 401, 403 and allowed access, paging of 50 by default and 100 at most, the filter includes null, `bandsWithoutGenres` uses the same filter, and merge copies genres but neither link nor biography
-- [ ] T048 [P] [US3] Create `app/(protected)/admin/components/__tests__/BandManagement.test.tsx`: the "Missing genres" tab loads `/api/admin/bands/missing-genres`, shows its empty text, and sends `imageOnly: false` for single and bulk enrichment
+- [X] T028 [P] [US3] In `app/api/admin/auth.test.ts`, `app/api/admin/handlers.test.ts`, `app/api/admin/list-paging.test.ts` and `app/api/admin/path-values.test.ts`, replace the missing-Last.fm cases with missing genres: 401, 403 and allowed access, paging of 50 by default and 100 at most, the filter includes null, `bandsWithoutGenres` uses the same filter, and merge copies genres but neither link nor biography
+- [X] T048 [P] [US3] Create `app/(protected)/admin/components/__tests__/BandManagement.test.tsx`: the "Missing genres" tab loads `/api/admin/bands/missing-genres`, shows its empty text, and sends `imageOnly: false` for single and bulk enrichment
 
 ### Implementation
 
-- [ ] T029 [US3] Create `app/api/admin/bands/missing-genres/route.ts` from the missing-Last.fm route with the filter from T006, as in contracts/api.md, and delete `app/api/admin/bands/missing-lastfm/`
-- [ ] T030 [P] [US3] In `app/api/admin/stats/route.ts`, replace `bandsWithoutLastfm` with `bandsWithoutGenres`, using the filter from T006
-- [ ] T031 [P] [US3] In `app/api/admin/bands/merge/route.ts`, stop selecting and copying `lastfmUrl` and `bio`; still copy genres when the remaining band has none
-- [ ] T032 [US3] In `app/(protected)/admin/components/BandManagement.tsx`, replace the tab with id `missing-genres`, label "Missing genres" and empty text "No bands missing genres". Single and bulk enrichment from this tab send `imageOnly: false`. Leave the other tabs' labels alone
+- [X] T029 [US3] Create `app/api/admin/bands/missing-genres/route.ts` from the missing-Last.fm route with the filter from T006, as in contracts/api.md, and delete `app/api/admin/bands/missing-lastfm/`
+- [X] T030 [P] [US3] In `app/api/admin/stats/route.ts`, replace `bandsWithoutLastfm` with `bandsWithoutGenres`, using the filter from T006
+- [X] T031 [P] [US3] In `app/api/admin/bands/merge/route.ts`, stop selecting and copying `lastfmUrl` and `bio`; still copy genres when the remaining band has none
+- [X] T032 [US3] In `app/(protected)/admin/components/BandManagement.tsx`, replace the tab with id `missing-genres`, label "Missing genres" and empty text "No bands missing genres". Single and bulk enrichment from this tab send `imageOnly: false`. Leave the other tabs' labels alone
 
 **Checkpoint**: Admins can find bands without genres and enrich them.
 
@@ -120,7 +120,7 @@
 
 **Independent Test**: Read `/privacy`: Last.fm is absent; MusicBrainz, Wikidata and Wikimedia Commons are named.
 
-- [ ] T033 [US4] In `app/privacy/page.tsx`, remove the Last.fm entry and add MusicBrainz (MetaBrainz Foundation) and Wikidata / Wikimedia Commons (Wikimedia Foundation) as sources for band data: contacted by our server, band names and identifiers only, no user data. Update the policy's "last updated" date if it has one
+- [X] T033 [US4] In `app/privacy/page.tsx`, remove the Last.fm entry and add MusicBrainz (MetaBrainz Foundation) and Wikidata / Wikimedia Commons (Wikimedia Foundation) as sources for band data: contacted by our server, band names and identifiers only, no user data. Update the policy's "last updated" date if it has one
 
 **Checkpoint**: All user stories are done.
 

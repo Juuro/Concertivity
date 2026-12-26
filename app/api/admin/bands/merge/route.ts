@@ -40,9 +40,7 @@ export async function POST(request: NextRequest) {
           slug: true,
           imageUrl: true,
           websiteUrl: true,
-          lastfmUrl: true,
           genres: true,
-          bio: true,
           _count: { select: { concerts: true } },
         },
       }),
@@ -54,9 +52,7 @@ export async function POST(request: NextRequest) {
           slug: true,
           imageUrl: true,
           websiteUrl: true,
-          lastfmUrl: true,
           genres: true,
-          bio: true,
           _count: { select: { concerts: true } },
         },
       }),
@@ -147,14 +143,8 @@ export async function POST(request: NextRequest) {
       if (!targetBand.websiteUrl && sourceBand.websiteUrl) {
         updateData.websiteUrl = sourceBand.websiteUrl
       }
-      if (!targetBand.lastfmUrl && sourceBand.lastfmUrl) {
-        updateData.lastfmUrl = sourceBand.lastfmUrl
-      }
       if (targetBand.genres.length === 0 && sourceBand.genres.length > 0) {
         updateData.genres = sourceBand.genres
-      }
-      if (!targetBand.bio && sourceBand.bio) {
-        updateData.bio = sourceBand.bio
       }
 
       if (Object.keys(updateData).length > 0) {

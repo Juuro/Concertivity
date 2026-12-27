@@ -198,10 +198,15 @@ async function findMusicBrainzArtist(
  * Find the artist for a name, for the name check. Waits its turn behind other
  * MusicBrainz requests and repeats once after a 503. Throws on failure, but
  * does not pause other lookups: a single user's check is no reason for that.
+ * Finds nothing when `ENABLE_MUSICBRAINZ` is off.
  */
 export async function searchMusicBrainzArtist(
   artistName: string
 ): Promise<{ mbid: string; name: string } | null> {
+  if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_MUSICBRAINZ, true)) {
+    return null
+  }
+
   await acquireRequestSlot()
   try {
     return await retryOnceAfterRateLimit(

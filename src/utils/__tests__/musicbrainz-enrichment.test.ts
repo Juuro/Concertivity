@@ -121,6 +121,12 @@ describe("musicbrainz enrichment", () => {
       return settle(searchMusicBrainzArtist(name))
     }
 
+    it("finds nothing and sends no request when the feature flag is off", async () => {
+      vi.stubEnv("ENABLE_MUSICBRAINZ", "false")
+      await expect(search("Radiohead")).resolves.toBeNull()
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
     it("prefers an exact case-insensitive name match", async () => {
       route({
         search: () =>

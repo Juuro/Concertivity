@@ -6,7 +6,7 @@
  */
 
 import { z } from "zod"
-import { escapeLucene, isSameArtistName } from "./artistName"
+import { escapeLucene, isSameArtistName } from "@/utils/artistName"
 import { isFeatureEnabled, FEATURE_FLAGS } from "./featureFlags"
 import type { MusicBrainzEventSearchResponse } from "../types/musicbrainz"
 import type { ExternalSourceResult } from "../types/bandSearch"

@@ -56,7 +56,10 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     Sentry.captureException(error)
     console.error("Error validating band name:", error)
-    // On validation error, don't block the user -- return as not found
-    return NextResponse.json({ found: false })
+    // Not "not found" either: the form goes on without a check or a warning.
+    return NextResponse.json(
+      { error: "Failed to check the band name" },
+      { status: 503 }
+    )
   }
 }

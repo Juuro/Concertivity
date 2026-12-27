@@ -199,7 +199,13 @@ describe.each([
     search.mockResolvedValue(null)
     expect(await (await call("Tool")).json()).toEqual({ found: false })
     search.mockRejectedValue(new Error("down"))
-    expect(await (await call("Tool")).json()).toEqual({ found: false })
+    const failed = await call("Tool")
+    if (kind === "bands") {
+      // The form goes on without a check when the answer is not OK.
+      expect(failed.status).toBe(503)
+    } else {
+      expect(await failed.json()).toEqual({ found: false })
+    }
   })
 })
 

@@ -111,11 +111,16 @@ describe("band name check", () => {
     }
   })
 
-  test("reports a miss and a failure as not found", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {})
+  test("reports a miss as not found", async () => {
     mocks.searchArtist.mockResolvedValueOnce(null)
     expect(await check("Nobody")).toEqual({ found: false })
+  })
+
+  test("does not report a failed check as not found", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
     mocks.searchArtist.mockRejectedValueOnce(new Error("down"))
-    expect(await check("Nobody")).toEqual({ found: false })
+    const response = await bandName(request("/x?name=Metallica"))
+    expect(response.status).toBe(503)
+    expect(await response.json()).not.toHaveProperty("found")
   })
 })

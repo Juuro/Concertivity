@@ -49,7 +49,7 @@ Input unchanged. The response has `genres` and no `lastfm`.
 
 ## `GET /api/bands/validate`
 
-`source` is always `"musicbrainz"` when `found` is true. `correctedName` is absent for a match that ignores case and the style of punctuation marks; if only the marks differ, `name` has the ones a keyboard types. Not found or failed: `{ "found": false }`. With `ENABLE_MUSICBRAINZ` off: 503, nothing is looked up.
+`source` is always `"musicbrainz"` when `found` is true. `correctedName` is absent for a match that ignores case and the style of punctuation marks; if only the marks differ, `name` has the ones a keyboard types. Not found: `{ "found": false }`. When the lookup failed, or `ENABLE_MUSICBRAINZ` is off: 503, and the form adds the band without a check.
 
 ## Bands inside concert responses
 

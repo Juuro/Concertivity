@@ -4,4 +4,3 @@
 
 export * from "./concert"
 export * from "./geocoding"
-export * from "./lastfm"

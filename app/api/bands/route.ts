@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/nextjs"
-import { NextRequest, NextResponse } from "next/server"
+import { after, NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { createBand, enrichBandData, type CreateBandInput } from "@/lib/bands"
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
 
   const parsed = await parseBody(request, createBandSchema)
   if (!parsed.ok) return parsed.response
-  const { name, websiteUrl, lastfmUrl, genres, bio } = parsed.data
+  const { name, websiteUrl, genres } = parsed.data
 
   // Generate slug from name if not provided
   const slug = parsed.data.slug || slugify(name)
@@ -36,16 +36,14 @@ export async function POST(request: NextRequest) {
       name,
       slug,
       websiteUrl: websiteUrl ?? undefined,
-      lastfmUrl: lastfmUrl ?? undefined,
       genres: genres ?? undefined,
-      bio: bio ?? undefined,
       createdById: session.user.id,
     }
 
     const band = await createBand(input)
 
-    // Fire-and-forget enrichment (Last.fm metadata + MusicBrainz/Wikimedia image)
-    enrichBandData(band.id, band.name)
+    // Image, website and genres; `after` keeps it alive past the response
+    after(() => enrichBandData(band.id, band.name))
 
     return NextResponse.json(band, { status: 201 })
   } catch (error: any) {

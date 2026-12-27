@@ -262,10 +262,8 @@ describe("Additional Branch Coverage", () => {
         slug: "user-band",
         imageUrl: null,
         imageEnrichedAt: null,
-        lastfmUrl: null,
         websiteUrl: null,
         genres: [],
-        bio: null,
         createdById: userId,
         updatedById: null,
       }

@@ -1,7 +1,7 @@
 /**
  * Setlist.fm REST API client (rest/1.0).
  *
- * House style (mirrors src/utils/photon.ts and src/utils/lastfm.ts):
+ * House style (mirrors src/utils/photon.ts and src/utils/musicbrainz.ts):
  * - API key read from env at call time; missing key -> graceful null/[].
  * - Single-file request pacing for the free-tier 2 req/sec limit
  *   (reserve the next slot BEFORE awaiting — the photon DA2 race fix).

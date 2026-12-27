@@ -1,7 +1,6 @@
-import { prisma } from "../../prisma"
+import { prisma, type BandRecord } from "../../prisma"
 import {
   type Concert as PrismaConcert,
-  type Band as PrismaBand,
   type Festival as PrismaFestival,
   type ConcertBand,
   type UserConcert,
@@ -23,7 +22,7 @@ import {
 } from "../matching"
 
 type ConcertWithRelations = PrismaConcert & {
-  bands: (ConcertBand & { band: PrismaBand })[]
+  bands: (ConcertBand & { band: BandRecord })[]
   festival: PrismaFestival | null
   attendees?: UserConcert[]
   _count?: { attendees: number }

@@ -3,7 +3,6 @@ import * as Sentry from "@sentry/nextjs"
 import { searchBands, type TransformedBand } from "@/lib/bands"
 import { isFeatureEnabled, FEATURE_FLAGS } from "@/utils/featureFlags"
 import { searchMusicBrainzArtists } from "@/utils/musicbrainz"
-import { searchLastFmArtists } from "@/utils/lastfm"
 import type {
   BandSearchResponse,
   BandSearchResultItem,
@@ -18,7 +17,7 @@ class ExternalSourceUnavailableError extends Error {
   }
 }
 
-// One cache entry per source: a failure throws (and is not stored), a genuine
+// A failure throws (and is not stored), a genuine
 // zero-hit resolves to [] (and is stored). Shared, non-user data: key is query + cap.
 const fetchMusicBrainzSuggestionsCached = unstable_cache(
   async (normalizedQuery: string, cap: number) => {
@@ -30,25 +29,17 @@ const fetchMusicBrainzSuggestionsCached = unstable_cache(
   { revalidate: 120 }
 )
 
-const fetchLastFmSuggestionsCached = unstable_cache(
-  async (normalizedQuery: string, cap: number) => {
-    const result = await searchLastFmArtists(normalizedQuery, cap)
-    if (!result.ok) throw new ExternalSourceUnavailableError("lastfm")
-    return result.items
-  },
-  ["band-search-lastfm-suggestions"],
-  { revalidate: 120 }
-)
-
-async function settleSource<T>(
-  source: "musicbrainz" | "lastfm",
-  load: () => Promise<T[]>
-): Promise<{ items: T[]; failed: boolean }> {
+async function loadExternalSuggestions(
+  normalizedQuery: string,
+  cap: number
+): Promise<{ items: { mbid: string; name: string }[]; failed: boolean }> {
+  const source = "musicbrainz"
   try {
-    return { items: await load(), failed: false }
+    const items = await fetchMusicBrainzSuggestionsCached(normalizedQuery, cap)
+    return { items, failed: false }
   } catch (error) {
     if (error instanceof ExternalSourceUnavailableError) {
-      // Adapters already logged the cause; record the outcome only (no query text).
+      // Adapter already logged the cause; record the outcome only (no query text).
       console.warn(`Band suggestions: ${source} unavailable`)
     } else {
       Sentry.captureException(error, { tags: { area: "band-suggest", source } })
@@ -58,36 +49,9 @@ async function settleSource<T>(
   }
 }
 
-async function loadExternalSuggestions(
-  normalizedQuery: string,
-  mbCap: number,
-  lfCap: number
-): Promise<{
-  mb: { mbid: string; name: string }[]
-  lf: { name: string; listeners?: number }[]
-  failed: boolean
-}> {
-  const lastfmEnabled = isFeatureEnabled(FEATURE_FLAGS.ENABLE_LASTFM, true)
-
-  const [mb, lf] = await Promise.all([
-    settleSource("musicbrainz", () =>
-      fetchMusicBrainzSuggestionsCached(normalizedQuery, mbCap)
-    ),
-    lastfmEnabled
-      ? settleSource("lastfm", () =>
-          fetchLastFmSuggestionsCached(normalizedQuery, lfCap)
-        )
-      : Promise.resolve({ items: [], failed: false }),
-  ])
-  return { mb: mb.items, lf: lf.items, failed: mb.failed || lf.failed }
-}
-
 export function mergeBandSearchResults(
   dbBands: Omit<TransformedBand, "concert">[],
-  external: {
-    mb: { mbid: string; name: string }[]
-    lf: { name: string; listeners?: number }[]
-  },
+  suggestions: { mbid: string; name: string }[],
   limit: number
 ): BandSearchResultItem[] {
   const seen = new Set<string>()
@@ -101,7 +65,7 @@ export function mergeBandSearchResults(
     if (out.length >= limit) return out
   }
 
-  for (const a of external.mb) {
+  for (const a of suggestions) {
     const key = normalizeBandSearchKey(a.name)
     if (seen.has(key)) continue
     seen.add(key)
@@ -110,18 +74,6 @@ export function mergeBandSearchResults(
       name: a.name,
       source: "musicbrainz",
       externalId: a.mbid,
-    })
-    if (out.length >= limit) return out
-  }
-
-  for (const a of external.lf) {
-    const key = normalizeBandSearchKey(a.name)
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push({
-      kind: "suggestion",
-      name: a.name,
-      source: "lastfm",
     })
     if (out.length >= limit) return out
   }
@@ -145,12 +97,9 @@ export async function searchBandsWithSuggestions(
   }
 
   const key = normalizeBandSearchKey(trimmed)
-  const external = await loadExternalSuggestions(key, capped, capped)
+  const external = await loadExternalSuggestions(key, capped)
   return {
-    results: mergeBandSearchResults(dbBands, external, capped),
-    // Only when a source failed AND nothing external came back; a partial
-    // outage with usable suggestions is not surfaced to the user.
-    externalUnavailable:
-      external.failed && external.mb.length === 0 && external.lf.length === 0,
+    results: mergeBandSearchResults(dbBands, external.items, capped),
+    externalUnavailable: external.failed,
   }
 }

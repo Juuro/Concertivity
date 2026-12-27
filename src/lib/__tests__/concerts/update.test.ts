@@ -9,10 +9,8 @@ function mkBand(id: string, name: string, slug: string) {
     slug,
     imageUrl: null,
     imageEnrichedAt: null,
-    lastfmUrl: null,
     websiteUrl: null,
     genres: [],
-    bio: null,
     createdById: "u1",
     updatedById: null,
   }
@@ -307,7 +305,7 @@ describe("update.ts dedicated coverage", () => {
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback) => {
       if (typeof callback === "function") {
-        return callback(prisma)
+        return callback(prisma as never)
       }
       return Promise.all(callback)
     })
@@ -397,7 +395,7 @@ describe("update.ts dedicated coverage", () => {
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback) => {
       if (typeof callback === "function") {
-        return callback(prisma)
+        return callback(prisma as never)
       }
       return Promise.all(callback)
     })

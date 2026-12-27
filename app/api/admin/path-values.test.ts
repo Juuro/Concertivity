@@ -33,7 +33,6 @@ vi.mock("@/lib/github/sync-app-feedback-github", () => ({
 }))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }))
 vi.mock("@/utils/data", () => ({ getGeocodingData: vi.fn() }))
-vi.mock("@/utils/lastfm", () => ({ getArtistInfo: vi.fn() }))
 vi.mock("@/utils/musicbrainz", () => ({
   getArtistImageUrl: vi.fn(),
   getArtistWebsiteUrl: vi.fn(),

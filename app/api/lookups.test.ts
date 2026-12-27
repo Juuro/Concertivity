@@ -23,7 +23,6 @@ vi.mock("@/utils/musicbrainz", () => ({
   searchMusicBrainzArtist: mocks.searchArtist,
   searchMusicBrainzEvent: mocks.searchEvent,
 }))
-vi.mock("@/utils/lastfm", () => ({ getArtistInfo: vi.fn() }))
 
 const request = (path: string) => new NextRequest(`http://localhost${path}`)
 
@@ -63,5 +62,65 @@ describe.each([
   test.each(["", "a", "a".repeat(201), "a%00b"])("refuses %s", async (name) => {
     expect((await handler(request(`/x?name=${name}`))).status).toBe(400)
     expect(lookup).not.toHaveBeenCalled()
+  })
+})
+
+describe("band name check", () => {
+  const check = async (name: string) =>
+    (await bandName(request(`/x?name=${name}`))).json()
+
+  test("offers the MusicBrainz name for a near miss", async () => {
+    mocks.searchArtist.mockResolvedValue({ mbid: "m1", name: "Radiohead" })
+    expect(await check("Radiohed")).toEqual({
+      found: true,
+      name: "Radiohead",
+      correctedName: "Radiohead",
+      source: "musicbrainz",
+    })
+  })
+
+  test("offers no correction when only the case differs", async () => {
+    mocks.searchArtist.mockResolvedValue({ mbid: "m1", name: "Radiohead" })
+    expect(await check("radiohead")).toEqual({
+      found: true,
+      name: "Radiohead",
+      source: "musicbrainz",
+    })
+  })
+
+  test("keeps keyboard punctuation when only its style differs", async () => {
+    mocks.searchArtist.mockResolvedValue({
+      mbid: "m1",
+      name: "Guns N\u2019 Roses",
+    })
+    expect(await check("guns%20n'%20roses")).toEqual({
+      found: true,
+      name: "Guns N' Roses",
+      source: "musicbrainz",
+    })
+  })
+
+  test("refuses to answer when MusicBrainz is switched off", async () => {
+    vi.stubEnv("ENABLE_MUSICBRAINZ", "false")
+    try {
+      const response = await bandName(request("/x?name=Radiohead"))
+      expect(response.status).toBe(503)
+      expect(mocks.searchArtist).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test("reports a miss as not found", async () => {
+    mocks.searchArtist.mockResolvedValueOnce(null)
+    expect(await check("Nobody")).toEqual({ found: false })
+  })
+
+  test("does not report a failed check as not found", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    mocks.searchArtist.mockRejectedValueOnce(new Error("down"))
+    const response = await bandName(request("/x?name=Metallica"))
+    expect(response.status).toBe(503)
+    expect(await response.json()).not.toHaveProperty("found")
   })
 })

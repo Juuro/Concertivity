@@ -66,7 +66,6 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
 ## Feature Flags
 
 - Respect and preserve environment feature flags:
-  - `ENABLE_LASTFM`
   - `ENABLE_GEOCODING`
   - `ENABLE_MUSICBRAINZ`
   - `ENABLE_EXTERNAL_BAND_SUGGEST`

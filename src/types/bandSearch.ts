@@ -7,17 +7,13 @@ export type BandSearchDbItem = {
   imageUrl?: string | null
   imageEnrichedAt?: Date | null
   websiteUrl?: string | null
-  lastfm?: {
-    url?: string | null
-    genres?: string[]
-    bio?: string | null
-  } | null
+  genres: string[]
 }
 
 export type BandSearchSuggestionItem = {
   kind: "suggestion"
   name: string
-  source: "musicbrainz" | "lastfm"
+  source: "musicbrainz"
   externalId?: string
 }
 
@@ -32,6 +28,6 @@ export type ExternalSourceResult<T> = { ok: true; items: T[] } | { ok: false }
 
 export type BandSearchResponse = {
   results: BandSearchResultItem[]
-  /** True when an external source failed and no external suggestions were returned. */
+  /** True when MusicBrainz failed, so external suggestions are missing. */
   externalUnavailable: boolean
 }

@@ -2,7 +2,6 @@
  * Transformed concert and band data types
  */
 
-import type { LastFMArtistInfoOrNull } from "./lastfm"
 import type { GeocodingData } from "./geocoding"
 
 export interface Band {
@@ -11,7 +10,6 @@ export interface Band {
   slug: string
   url: string
   imageUrl?: string | null
-  lastfm?: LastFMArtistInfoOrNull
   concert?: Concert[]
 }
 

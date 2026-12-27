@@ -40,13 +40,7 @@ const mbSuggestion = (name: string): BandSearchResultItem => ({
   kind: "suggestion",
   name,
   source: "musicbrainz",
-  externalId: "mb-1",
-})
-
-const lfSuggestion = (name: string): BandSearchResultItem => ({
-  kind: "suggestion",
-  name,
-  source: "lastfm",
+  externalId: `mb-${name}`,
 })
 
 function chipElByBandName(name: string): HTMLElement {
@@ -728,7 +722,7 @@ describe("BandAutocomplete", () => {
           searchBody([
             dbBand({ name: "Radiohead" }),
             mbSuggestion("Radiohead Tribute"),
-            lfSuggestion("Other Last"),
+            mbSuggestion("Other Last"),
           ])
         ),
     } as Response)
@@ -745,7 +739,9 @@ describe("BandAutocomplete", () => {
       })
     ).toBeInTheDocument()
     expect(
-      within(listbox).getByRole("option", { name: /other last.*last\.fm/i })
+      within(listbox).getByRole("option", {
+        name: /other last.*musicbrainz/i,
+      })
     ).toBeInTheDocument()
 
     const row = within(listbox).getByRole("option", { name: /^Radiohead$/ })

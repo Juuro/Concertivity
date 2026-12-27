@@ -1,3 +1,4 @@
+import { after } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { getOrCreateBand, enrichBandData } from "@/lib/bands"
 import { searchVenues } from "@/utils/photon"
@@ -677,7 +678,7 @@ export async function buildCreateInputFromSetlist(
   // Resolve the headliner to a canonical Band; enrich newly-created bands.
   const band = await getOrCreateBand(setlist.artist.name, userId)
   if (!band.imageEnrichedAt) {
-    void enrichBandData(band.id, band.name)
+    after(() => enrichBandData(band.id, band.name))
   }
 
   const venue =

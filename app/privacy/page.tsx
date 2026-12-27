@@ -21,7 +21,7 @@ export default function PrivacyPage() {
             This privacy policy explains how we collect, use, store, and protect
             your personal data when you use Concertivity. It complies with the
             EU General Data Protection Regulation (GDPR) and the German Federal
-            Data Protection Act (BDSG). Last updated: 22 December 2026.
+            Data Protection Act (BDSG). Last updated: 26 December 2026.
           </p>
 
           <section aria-labelledby="controller-heading">
@@ -250,8 +250,18 @@ export default function PrivacyPage() {
                 deployment):
                 <ul>
                   <li>
-                    <strong>Last.fm:</strong> Band metadata enrichment (no
-                    personal user data sent; only band identifiers).
+                    <strong>MusicBrainz (MetaBrainz Foundation, USA):</strong>{" "}
+                    Band name suggestions, name checks and band websites, and
+                    festival name checks. Our server sends only the name being
+                    looked up or a MusicBrainz identifier, no user data.
+                  </li>
+                  <li>
+                    <strong>
+                      Wikidata and Wikimedia Commons (Wikimedia Foundation,
+                      USA):
+                    </strong>{" "}
+                    Band genres and images. Our server sends only identifiers of
+                    the band&apos;s entry or image, no user data.
                   </li>
                   <li>
                     <strong>Photon (OpenStreetMap):</strong> Venue search and

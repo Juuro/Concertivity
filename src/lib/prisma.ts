@@ -1,8 +1,19 @@
-import { PrismaClient } from "@/generated/prisma/client"
+import { PrismaClient, type Band } from "@/generated/prisma/client"
 import { PrismaPg } from "@prisma/adapter-pg"
 
+/**
+ * Deprecated columns that no query may return. Set on the client, so queries
+ * that load whole bands (`include: { band: true }`) are covered as well.
+ */
+const omit = { band: { lastfmUrl: true, bio: true } } as const
+
+/** A band as queries return it, without the deprecated columns. */
+export type BandRecord = Omit<Band, keyof (typeof omit)["band"]>
+
+type AppPrismaClient = ReturnType<typeof createPrismaClient>
+
 const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined
+  prisma: AppPrismaClient | undefined
 }
 
 /**
@@ -58,7 +69,7 @@ export function resolveDirectDatabaseUrl(): string | undefined {
   )
 }
 
-function createPrismaClient(): PrismaClient {
+function createPrismaClient() {
   const isDevelopment =
     readRuntimeEnv(["NODE", "_ENV"].join("")) === "development"
   const log: ("query" | "error" | "warn")[] = isDevelopment
@@ -69,7 +80,7 @@ function createPrismaClient(): PrismaClient {
   // path. `accelerateUrl` routes the client through Accelerate's edge pooler.
   const accelerateUrl = resolveAccelerateUrl()
   if (accelerateUrl) {
-    return new PrismaClient({ accelerateUrl, log })
+    return new PrismaClient({ accelerateUrl, log, omit })
   }
 
   // Fallback: direct `postgres://` via the pg driver adapter (local dev).
@@ -86,10 +97,11 @@ function createPrismaClient(): PrismaClient {
   return new PrismaClient({
     adapter: new PrismaPg({ connectionString }),
     log,
+    omit,
   })
 }
 
-function getPrismaClient(): PrismaClient {
+function getPrismaClient(): AppPrismaClient {
   if (globalForPrisma.prisma) {
     return globalForPrisma.prisma
   }
@@ -102,7 +114,7 @@ function getPrismaClient(): PrismaClient {
  * Lazy Prisma singleton. Defers client creation until the first query so the
  * connection URL is read from the runtime environment, not at build time.
  */
-export const prisma = new Proxy({} as PrismaClient, {
+export const prisma = new Proxy({} as AppPrismaClient, {
   get(_target, prop) {
     const client = getPrismaClient()
     const value = Reflect.get(client, prop) as unknown

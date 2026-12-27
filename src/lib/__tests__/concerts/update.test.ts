@@ -573,4 +573,131 @@ describe("update.ts dedicated coverage", () => {
     })
     expect(prisma.concert.update).toHaveBeenCalled()
   })
+
+  test("reproduces/prevents headliner loss and rolls back every write when band update fails", async () => {
+    const userId = "user-atomic"
+    const concertId = "c-atomic"
+    const existingBand = mkBand("band-known", "Known", "known")
+
+    const state = {
+      venue: "Original Venue",
+      cost: 20 as number | null,
+      supportingActIds: [
+        { bandId: "band-old-support", sortOrder: 0 },
+      ] as Array<{
+        bandId: string
+        sortOrder: number
+      }>,
+      headliners: [
+        { concertId, bandId: "band-known", isHeadliner: true, sortOrder: 0 },
+      ],
+    }
+    const knownBandIds = new Set(["band-known", "band-old-support"])
+
+    const makeAdapter = (target: typeof state) => ({
+      userConcert: {
+        update: vi.fn(async ({ data }: any) => {
+          if (data.cost !== undefined) target.cost = data.cost
+          if (data.supportingActIds !== undefined) {
+            target.supportingActIds = data.supportingActIds
+          }
+          return {}
+        }),
+      },
+      concertBand: {
+        deleteMany: vi.fn(async () => {
+          target.headliners = []
+          return { count: 1 }
+        }),
+        createMany: vi.fn(async ({ data }: any) => {
+          for (const row of data) {
+            if (!knownBandIds.has(row.bandId)) {
+              throw new Error(
+                "Foreign key constraint violated on the constraint: `concert_band_bandId_fkey`"
+              )
+            }
+          }
+          target.headliners = data
+          return { count: data.length }
+        }),
+      },
+      concert: {
+        update: vi.fn(async ({ data }: any) => {
+          if (data.venue !== undefined) target.venue = data.venue
+          return {}
+        }),
+      },
+    })
+
+    const liveAdapter = makeAdapter(state)
+    vi.mocked(prisma.userConcert.update).mockImplementation(
+      liveAdapter.userConcert.update as any
+    )
+    vi.mocked(prisma.concertBand.deleteMany).mockImplementation(
+      liveAdapter.concertBand.deleteMany as any
+    )
+    vi.mocked(prisma.concertBand.createMany).mockImplementation(
+      liveAdapter.concertBand.createMany as any
+    )
+    vi.mocked(prisma.concert.update).mockImplementation(
+      liveAdapter.concert.update as any
+    )
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => {
+      const staged = structuredClone(state)
+      const tx = makeAdapter(staged)
+      const res = await callback(tx as any)
+      Object.assign(state, staged)
+      return res
+    })
+
+    vi.mocked(prisma.userConcert.findUnique).mockResolvedValueOnce({
+      id: "att-atomic",
+      userId,
+      concertId,
+      cost: state.cost,
+      notes: null,
+      supportingActIds: state.supportingActIds,
+    } as any)
+    vi.mocked(prisma.concert.findUnique).mockResolvedValueOnce({
+      id: concertId,
+      date: new Date("2024-08-10T00:00:00.000Z"),
+      latitude: 52.52,
+      longitude: 13.4,
+      venue: state.venue,
+      normalizedCity: "Berlin",
+      isFestival: false,
+      festivalId: null,
+      festival: null,
+      bands: [
+        {
+          bandId: "band-known",
+          isHeadliner: true,
+          sortOrder: 0,
+          band: existingBand,
+        },
+      ],
+      _count: { attendees: 1 },
+    } as any)
+
+    await expect(
+      updateConcert(concertId, userId, {
+        venue: "Updated Venue",
+        cost: 99,
+        bandIds: [
+          { bandId: "band-does-not-exist", isHeadliner: true },
+          { bandId: "band-known", isHeadliner: false },
+        ],
+      })
+    ).rejects.toThrow("Foreign key constraint violated")
+
+    // Every write must be rolled back: original headliners, support acts, cost, and venue stay intact.
+    expect(state.headliners).toEqual([
+      { concertId, bandId: "band-known", isHeadliner: true, sortOrder: 0 },
+    ])
+    expect(state.supportingActIds).toEqual([
+      { bandId: "band-old-support", sortOrder: 0 },
+    ])
+    expect(state.cost).toBe(20)
+    expect(state.venue).toBe("Original Venue")
+  })
 })

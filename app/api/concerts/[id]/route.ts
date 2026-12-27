@@ -9,9 +9,12 @@ import { updateConcert } from "@/lib/concerts/mutations/update"
 import { deleteConcert } from "@/lib/concerts/mutations/delete"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { enforceRateLimit } from "@/lib/rate-limit"
-import { z } from "zod"
-
-const concertIdSchema = z.string().min(1).max(64)
+import { validateConcertReferences } from "@/lib/concerts/validateReferences"
+import {
+  concertIdSchema,
+  updateConcertSchema,
+} from "@/lib/validations/concerts"
+import { parseBody } from "@/lib/validations/request"
 
 export async function GET(
   request: NextRequest,
@@ -63,37 +66,54 @@ export async function PUT(
   })
   if (limited) return limited
 
-  const { id } = await params
+  const parsedId = concertIdSchema.safeParse((await params).id)
+  if (!parsedId.success) {
+    return NextResponse.json(
+      { error: "Concert not found or not authorized" },
+      { status: 404 }
+    )
+  }
+
+  const parsed = await parseBody(request, updateConcertSchema)
+  if (!parsed.ok) return parsed.response
 
   try {
-    const body = await request.json()
+    const {
+      date,
+      latitude,
+      longitude,
+      venue,
+      isFestival,
+      festivalId,
+      festivalName,
+      cost,
+      bandIds,
+    } = parsed.data
+
+    const refs = await validateConcertReferences({ bandIds, festivalId })
+    if (!refs.ok) return refs.response
 
     // Resolve festival: use provided ID, create from name, or clear
-    let resolvedFestivalId: string | null | undefined = body.festivalId
-    if (body.isFestival && body.festivalName && !body.festivalId) {
-      const festival = await getOrCreateFestival(body.festivalName)
+    let resolvedFestivalId: string | null | undefined = festivalId
+    if (isFestival && festivalName && !festivalId) {
+      const festival = await getOrCreateFestival(festivalName)
       resolvedFestivalId = festival.id
-    } else if (body.isFestival === false) {
+    } else if (isFestival === false) {
       resolvedFestivalId = null
     }
 
     const input: UpdateConcertInput = {
-      date: body.date ? new Date(body.date) : undefined,
-      latitude: body.latitude,
-      longitude: body.longitude,
-      venue: body.venue,
-      isFestival: body.isFestival,
+      date,
+      latitude,
+      longitude,
+      venue,
+      isFestival,
       festivalId: resolvedFestivalId,
-      cost:
-        body.cost !== undefined
-          ? body.cost !== null && body.cost !== ""
-            ? parseFloat(body.cost)
-            : null
-          : undefined,
-      bandIds: body.bandIds,
+      cost,
+      bandIds,
     }
 
-    const concert = await updateConcert(id, session.user.id, input)
+    const concert = await updateConcert(parsedId.data, session.user.id, input)
 
     if (!concert) {
       return NextResponse.json(
@@ -133,9 +153,15 @@ export async function DELETE(
   })
   if (limited) return limited
 
-  const { id } = await params
+  const parsedId = concertIdSchema.safeParse((await params).id)
+  if (!parsedId.success) {
+    return NextResponse.json(
+      { error: "Concert not found or not authorized" },
+      { status: 404 }
+    )
+  }
 
-  const deleteResult = await deleteConcert(id, session.user.id)
+  const deleteResult = await deleteConcert(parsedId.data, session.user.id)
 
   if (!deleteResult.removedAttendance) {
     return NextResponse.json(

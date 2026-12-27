@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { prisma } from "./prisma"
 import type { Band as PrismaBand } from "@/generated/prisma/client"
 import { getConcertsByBand } from "./concerts/read"
@@ -6,6 +7,7 @@ import { getArtistInfo } from "@/utils/lastfm"
 import { getArtistImageUrl, getArtistWebsiteUrl } from "@/utils/musicbrainz"
 import { validateWebsiteUrl } from "@/utils/validation"
 import { slugify } from "@/utils/helpers"
+import { MAX_SLUG_LENGTH } from "@/lib/validations/fields"
 
 export interface TransformedBand {
   id: string
@@ -130,7 +132,7 @@ export async function searchBands(
 // Create a new band
 export interface CreateBandInput {
   name: string
-  slug: string
+  slug?: string
   websiteUrl?: string
   lastfmUrl?: string
   genres?: string[]
@@ -138,21 +140,69 @@ export interface CreateBandInput {
   createdById?: string
 }
 
+export class BandConflictError extends Error {
+  constructor(public band: Pick<PrismaBand, "id" | "name" | "slug"> | null) {
+    super("A band with this name/slug already exists")
+  }
+}
+
+// Keep readable slugs where possible. The fallback must be deterministic so
+// parallel imports of the same name compete for the same unique key.
+function fallbackSlug(name: string, attempt: number) {
+  const hash = createHash("sha256")
+    .update(`${name.toLowerCase()}:${attempt}`)
+    .digest("hex")
+  return `band-${hash.slice(0, 16)}`
+}
+
+async function resolveBand(input: CreateBandInput) {
+  const name = input.name.trim()
+  if (!input.slug) {
+    // An admin rename, custom slug or collision can make the URL unrelated
+    // to the name. Match the name itself, not its lossy transliteration.
+    const existing = await prisma.band.findFirst({
+      where: { name: { in: [name], mode: "insensitive" } },
+      orderBy: { createdAt: "asc" },
+    })
+    if (existing) return { band: existing, created: false }
+  }
+
+  let slug =
+    input.slug ||
+    slugify(name).slice(0, MAX_SLUG_LENGTH).replace(/-$/, "") ||
+    fallbackSlug(name, 0)
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const band = await prisma.band.create({
+        data: { ...input, name, slug, genres: input.genres ?? [] },
+      })
+      return { band, created: true }
+    } catch (error) {
+      if ((error as { code?: string })?.code !== "P2002") throw error
+
+      const owner = await prisma.band
+        .findUnique({ where: { slug } })
+        .catch(() => null)
+      if (owner?.name.toLowerCase() === name.toLowerCase()) {
+        return { band: owner, created: false }
+      }
+      // Never change an explicitly requested URL or retry unrelated failures.
+      if (!owner || input.slug || attempt >= 2)
+        throw new BandConflictError(null)
+      slug = fallbackSlug(name, attempt + 1)
+    }
+  }
+}
+
 export async function createBand(
   input: CreateBandInput
 ): Promise<Omit<TransformedBand, "concert">> {
-  const band = await prisma.band.create({
-    data: {
-      name: input.name,
-      slug: input.slug,
-      websiteUrl: input.websiteUrl,
-      lastfmUrl: input.lastfmUrl,
-      genres: input.genres || [],
-      bio: input.bio,
-      createdById: input.createdById,
-    },
-  })
-
+  const { band, created } = await resolveBand(input)
+  if (!created) {
+    const { id, name, slug } = band
+    throw new BandConflictError({ id, name, slug })
+  }
   return transformBand(band)
 }
 
@@ -184,18 +234,7 @@ export async function getOrCreateBand(
   name: string,
   createdById?: string
 ): Promise<Omit<TransformedBand, "concert">> {
-  const slug = slugify(name)
-
-  let band = await prisma.band.findUnique({
-    where: { slug },
-  })
-
-  if (!band) {
-    band = await prisma.band.create({
-      data: { name, slug, createdById },
-    })
-  }
-
+  const { band } = await resolveBand({ name, createdById })
   return transformBand(band)
 }
 

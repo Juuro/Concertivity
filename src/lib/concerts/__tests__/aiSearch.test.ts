@@ -554,7 +554,7 @@ describe("searchConcertCandidates", () => {
         concert: {
           id: "concert-xyz",
           date: new Date("1999-07-11T00:00:00.000Z"),
-          bands: [{ band: { slug: "the-rolling-stones" } }],
+          bands: [{ band: { name: "The Rolling Stones" } }],
         },
       },
     ] as never)
@@ -562,6 +562,29 @@ describe("searchConcertCandidates", () => {
     const result = await searchConcertCandidates("Stones 1999", "user-1")
     expect(result.candidates[0].alreadyAdded).toBe(true)
     expect(result.candidates[0].editPath).toBe("/concerts/edit/concert-xyz")
+  })
+
+  test("matches non-Latin headliners by name, not by their shared empty slug", async () => {
+    vi.mocked(parseConcertProse).mockResolvedValue(
+      pq({ artist: "Ария", yearStart: 1999, yearEnd: 1999 })
+    )
+    mockSearchSetlistsWithMeta([
+      setlist({ id: "a", eventDate: "11-07-1999", artist: { name: "АРИЯ" } }),
+      setlist({ id: "b", eventDate: "11-07-1999", artist: { name: "日本語" } }),
+    ])
+    vi.mocked(prisma.userConcert.findMany).mockResolvedValue([
+      {
+        concert: {
+          id: "concert-1",
+          date: new Date("1999-07-11T00:00:00.000Z"),
+          bands: [{ band: { name: "Ария" } }],
+        },
+      },
+    ] as never)
+
+    const { candidates } = await searchConcertCandidates("Ария 1999", "user-1")
+    expect(candidates[0].editPath).toBe("/concerts/edit/concert-1")
+    expect(candidates[1].alreadyAdded).toBeFalsy()
   })
 
   test("filters by month and returns a city/year hint on miss", async () => {

@@ -139,7 +139,7 @@
 - [X] T040 [P] Write `docs/adr/0006-open-sources-for-music-metadata.md` from `docs/adr/template.md`: open sources only (MusicBrainz, Wikidata), why Last.fm was removed, biographies dropped, the licences (Wikidata CC0; MusicBrainz tags and genre associations CC BY-NC-SA 3.0 and therefore not used), and the open question of commercial use of the MusicBrainz API
 - [X] T041 [P] Amend `.specify/memory/constitution.md`: remove Last.fm from principle VI and `ENABLE_LASTFM` from principle VII, bump to 1.1.1, set the amendment date
 - [X] T042 [P] Remove Last.fm from `CLAUDE.md` (switch list), `.cursorrules`, `README.md`, `TESTING.md` (replace its mocking example with a MusicBrainz `fetch` mock) and `DESIGN.md`
-- [ ] T043 [P] Replace the Last.fm label in `admin-dashboard.pen` with "Missing genres", using the Pencil tools only. If they are unavailable, leave the file and say so in the pull request
+- [X] T043 [P] Dropped: `admin-dashboard.pen` keeps its old Last.fm label, because Pencil is no longer used and designs are now made in Claude Design
 - [X] T044 Run the leftover search from `specs/013-remove-lastfm/quickstart.md` and clear every hit it does not allow. Confirm that `proxy.ts` needs no change and that no `concert-statistics` revalidation call was changed
 - [X] T045 Run `yarn lint`, `yarn tsc --noEmit`, `yarn test` and `yarn build`; all pass
 - [X] T046 Do the manual checks in `specs/013-remove-lastfm/quickstart.md` on a local database, including the 20-band genre check (SC-003) and screenshots of the admin tab and a band page

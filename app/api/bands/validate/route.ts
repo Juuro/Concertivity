@@ -2,6 +2,8 @@ import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
+import { isSameArtistName, toKeyboardPunctuation } from "@/utils/artistName"
+import { FEATURE_FLAGS, isFeatureEnabled } from "@/utils/featureFlags"
 import { searchMusicBrainzArtist } from "@/utils/musicbrainz"
 import { enforceRateLimit } from "@/lib/rate-limit"
 import { nameCheckQuery } from "@/lib/validations/lists"
@@ -23,16 +25,29 @@ export async function GET(request: NextRequest) {
   if (!parsed.ok) return parsed.response
   const trimmedName = parsed.data.name
 
+  // Not "not found": nothing is looked up, so the form must not warn the user.
+  if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_MUSICBRAINZ, true)) {
+    return NextResponse.json(
+      { error: "The band name check is switched off" },
+      { status: 503 }
+    )
+  }
+
   try {
     const mbResult = await searchMusicBrainzArtist(trimmedName)
 
     if (mbResult) {
-      const isExactMatch =
+      const isSameName = isSameArtistName(mbResult.name, trimmedName)
+      const differsInCaseOnly =
         mbResult.name.toLowerCase() === trimmedName.toLowerCase()
       return NextResponse.json({
         found: true,
-        name: mbResult.name,
-        correctedName: isExactMatch ? undefined : mbResult.name,
+        // Typographic marks would give the band another slug than typed ones.
+        name:
+          isSameName && !differsInCaseOnly
+            ? toKeyboardPunctuation(mbResult.name)
+            : mbResult.name,
+        correctedName: isSameName ? undefined : mbResult.name,
         source: "musicbrainz",
       })
     }

@@ -111,14 +111,14 @@ A visitor reads the privacy policy and finds the music services that Concertivit
 
 - **FR-001**: The system MUST NOT contact Last.fm in any situation.
 - **FR-002**: External band suggestions MUST come from MusicBrainz only and be identified as such.
-- **FR-003**: The band-name check MUST use MusicBrainz only, offer a corrected name for a near miss, and offer none for a match that ignores upper and lower case.
+- **FR-003**: The band-name check MUST use MusicBrainz only, offer a corrected name for a near miss, and offer none for a match that ignores upper and lower case and the style of punctuation marks (typed ' and - for typographic ’ and ‐).
 - **FR-004**: Texts shown to users and admins MUST NOT mention Last.fm.
 
 **Band data**
 
 - **FR-005**: Enrichment MUST fill a band's genres only when it has none, with at most 5, and MUST NOT change or clear existing genres.
 - **FR-006**: Genres MUST come from the band's Wikidata entry, using English genre names without duplicates. MusicBrainz genres and tags MUST NOT be fetched or stored. A band without a Wikidata entry, or whose entry lists no genres, MUST stay without genres.
-- **FR-006a**: Genres MUST be saved only if the matched artist's name equals the band's name, ignoring upper and lower case. This rule MUST NOT change how images and websites are matched.
+- **FR-006a**: Genres MUST be saved only if the matched artist's name equals the band's name, ignoring upper and lower case and the style of punctuation marks. Images and websites MUST still use the best hit when no name is equal.
 - **FR-006b**: When Wikidata lists more than 5 genres, those it marks as preferred MUST come first, then the others in the order listed, and only the first 5 MUST be saved. Genres it marks as outdated or wrong MUST be left out.
 - **FR-007**: Image and website enrichment MUST behave as before, with two exceptions approved after the live checks: thumbnails that Wikimedia now serves from `thumb.wikimedia.org` MUST be displayed, and a MusicBrainz "busy" answer (503) MUST be retried once after a short wait before lookups are paused. A failed or empty genre lookup MUST NOT prevent them from being saved.
 - **FR-007a**: Enrichment of a new band MUST run to completion even though the user's request has already been answered.

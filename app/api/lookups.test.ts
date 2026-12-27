@@ -88,6 +88,29 @@ describe("band name check", () => {
     })
   })
 
+  test("keeps keyboard punctuation when only its style differs", async () => {
+    mocks.searchArtist.mockResolvedValue({
+      mbid: "m1",
+      name: "Guns N\u2019 Roses",
+    })
+    expect(await check("guns%20n'%20roses")).toEqual({
+      found: true,
+      name: "Guns N' Roses",
+      source: "musicbrainz",
+    })
+  })
+
+  test("refuses to answer when MusicBrainz is switched off", async () => {
+    vi.stubEnv("ENABLE_MUSICBRAINZ", "false")
+    try {
+      const response = await bandName(request("/x?name=Radiohead"))
+      expect(response.status).toBe(503)
+      expect(mocks.searchArtist).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test("reports a miss and a failure as not found", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     mocks.searchArtist.mockResolvedValueOnce(null)

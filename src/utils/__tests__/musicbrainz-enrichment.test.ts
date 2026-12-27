@@ -213,6 +213,50 @@ describe("musicbrainz enrichment", () => {
       }
     })
 
+    it("prefers a match that differs only in punctuation style", async () => {
+      route({
+        search: () =>
+          json({
+            artists: [
+              { id: "a", name: "Guns N\u2019 Roses Tribute" },
+              { id: "b", name: "Guns N\u2019 Roses" },
+            ],
+          }),
+      })
+      await expect(search("Guns N' Roses")).resolves.toMatchObject({
+        mbid: "b",
+      })
+    })
+
+    it("escapes query syntax in the name", async () => {
+      await search("AC/DC")
+      const url = new URL(String(fetchMock.mock.calls[0][0]))
+      expect(url.searchParams.get("query")).toBe("artist:AC\\/DC")
+    })
+
+    it("stops waiting for a busy slot and leaves the queue intact", async () => {
+      const { searchMusicBrainzArtist, getArtistWebsiteUrl } = await load()
+      let searches = 0
+      route({
+        search: () =>
+          ++searches === 1
+            ? new Response(new ReadableStream()) // holds the slot for 10 s
+            : happy.search(),
+      })
+      const website = getArtistWebsiteUrl("Radiohead")
+      const startedAt = Date.now()
+      await expect(settle(searchMusicBrainzArtist("Tool"))).rejects.toThrow(
+        /busy/
+      )
+      expect(Date.now() - startedAt).toBeLessThanOrEqual(5_500)
+      expect(searches).toBe(1)
+
+      await expect(settle(website)).resolves.toBe("https://radiohead.com")
+      await expect(
+        settle(searchMusicBrainzArtist("Radiohead"))
+      ).resolves.toMatchObject({ name: "Radiohead" })
+    })
+
     it("gives up on a stalled body and lets the next lookup through", async () => {
       const { searchMusicBrainzArtist, getArtistWebsiteUrl } = await load()
       route({ search: () => new Response(new ReadableStream()) })

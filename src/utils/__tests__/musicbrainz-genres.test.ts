@@ -176,6 +176,14 @@ describe("getArtistGenres", () => {
     await expect(genresOf(" RADIOHEAD ")).resolves.toHaveLength(2)
   })
 
+  it("accepts a match that differs only in punctuation style", async () => {
+    route({
+      search: () =>
+        json({ artists: [{ id: "mbid-1", name: "blink\u2010182" }] }),
+    })
+    await expect(genresOf("Blink-182")).resolves.toHaveLength(2)
+  })
+
   it("returns nothing for a different matched name, without asking Wikidata", async () => {
     await expect(genresOf("Radiohed")).resolves.toEqual([])
     expect(callsTo("www.wikidata.org")).toHaveLength(0)

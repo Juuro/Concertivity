@@ -18,13 +18,14 @@ Facts were checked on 2026-12-26 against the code on `origin/main` and the live 
 - **Limits**: The memory is an optimisation only; a miss just repeats the lookup. It expires and is capped at 500 entries. Failures are not remembered. Image and website keep their own caches and results.
 - **Errors by service**: Only a MusicBrainz 503 starts the MusicBrainz cooldown for genre lookups. A Wikidata error ends the genre lookup with no genres. The image lookup keeps its present behaviour, where a Wikidata or Commons 503 also starts the cooldown.
 - **Changed after the live checks**: A 503 is now retried once after 2 seconds inside the request slot, and only a second one starts the 2-minute cooldown. Before, the first 503 started the cooldown and the retry after 15 seconds always fell into it.
-- **Name check**: It takes its turn in the same request slot, keeps the one-second distance and repeats once after a 503. It neither starts the cooldown nor obeys it, because it answers a single user who is waiting; a failure still means "not found". With `ENABLE_MUSICBRAINZ` off, it sends no request and also answers "not found".
+- **Name check**: It takes its turn in the same request slot, keeps the one-second distance and repeats once after a 503. It neither starts the cooldown nor obeys it, because it answers a single user who is waiting; a failure still means "not found". It waits at most 5 seconds for the slot, which image lookups can hold much longer. With `ENABLE_MUSICBRAINZ` off, it sends no request and the route answers 503, so the form adds the band without a false "not found" warning.
 - **Response checks**: Every artist, Wikidata and Commons response is validated with Zod, and reading its body is limited to 10 seconds. A stalled body counts as a network error: it is retried and not remembered as a miss.
 - **Alternatives**: One combined "fetch everything" function (changes how image and website fail together); copying the 150 lines a third time.
 
 ## Name match for genres
-- **Decision**: Compare the trimmed names, ignoring case, inside the genre lookup only.
-- **Rationale**: `searchMusicBrainzArtist` already returns the matched name, and FR-006a leaves image and website matching alone.
+- **Decision**: Compare the trimmed names, ignoring case and the style of punctuation marks. Only the genre lookup insists on an equal name.
+- **Rationale**: MusicBrainz writes typographic marks ("Guns N’ Roses", "blink‐182"), people type ' and -. The search already returns the matched name, and FR-006a keeps the best hit for images and websites.
+- **Query syntax**: Names are escaped for Lucene in the artist search, or "AC/DC" would be read as an expression.
 
 ## Never overwriting genres
 - **Decision**: Write genres in their own conditional update (`updateMany` with "this band and no genres"), apart from the image and website update.

@@ -6,6 +6,7 @@
  */
 
 import { z } from "zod"
+import { escapeLucene, isSameArtistName } from "./artistName"
 import { isFeatureEnabled, FEATURE_FLAGS } from "./featureFlags"
 import type { MusicBrainzEventSearchResponse } from "../types/musicbrainz"
 import type { ExternalSourceResult } from "../types/bandSearch"
@@ -89,12 +90,26 @@ async function fetchWithTimeout(
   }
 }
 
-async function acquireRequestSlot(): Promise<void> {
+/** Wait for the request slot. With `maxWaitMs`, throws when it stays taken. */
+async function acquireRequestSlot(maxWaitMs?: number): Promise<void> {
   if (inFlightRequests < MAX_CONCURRENT_REQUESTS) {
     inFlightRequests += 1
     return
   }
-  await new Promise<void>((resolve) => requestWaiters.push(resolve))
+  await new Promise<void>((resolve, reject) => {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    const waiter = () => {
+      clearTimeout(timeoutId)
+      resolve()
+    }
+    requestWaiters.push(waiter)
+    if (maxWaitMs === undefined) return
+    timeoutId = setTimeout(() => {
+      // Leave the queue, or the slot would later go to nobody.
+      requestWaiters.splice(requestWaiters.indexOf(waiter), 1)
+      reject(new Error("MusicBrainz request slot is busy"))
+    }, maxWaitMs)
+  })
   inFlightRequests += 1
 }
 
@@ -164,7 +179,7 @@ async function findMusicBrainzArtist(
 ): Promise<{ mbid: string; name: string } | null> {
   await waitForNextRequestWindow()
 
-  const encoded = encodeURIComponent(artistName)
+  const encoded = encodeURIComponent(escapeLucene(artistName))
   const url = `https://musicbrainz.org/ws/2/artist/?query=artist:${encoded}&fmt=json&limit=5`
 
   const response = await fetchWithTimeout(url, {
@@ -185,18 +200,19 @@ async function findMusicBrainzArtist(
   const artists = parseArtists(await readJsonWithTimeout(response))
   if (artists.length === 0) return null
 
-  // Prefer exact case-insensitive name match, fall back to highest score
-  const exactMatch = artists.find(
-    (a) => a.name.toLowerCase() === artistName.toLowerCase()
-  )
+  // Prefer an equal name, fall back to highest score
+  const exactMatch = artists.find((a) => isSameArtistName(a.name, artistName))
   const bestMatch = exactMatch || artists[0]
 
   return { mbid: bestMatch.id, name: bestMatch.name }
 }
 
+/** A user waits for the name check, so it must not queue behind long lookups. */
+const NAME_CHECK_MAX_WAIT = 5_000
+
 /**
- * Find the artist for a name, for the name check. Waits its turn behind other
- * MusicBrainz requests and repeats once after a 503. Throws on failure, but
+ * Find the artist for a name, for the name check. Waits up to 5 seconds for its
+ * turn and repeats once after a 503. Throws on failure, but
  * does not pause other lookups: a single user's check is no reason for that.
  * Finds nothing when `ENABLE_MUSICBRAINZ` is off.
  */
@@ -207,7 +223,7 @@ export async function searchMusicBrainzArtist(
     return null
   }
 
-  await acquireRequestSlot()
+  await acquireRequestSlot(NAME_CHECK_MAX_WAIT)
   try {
     return await retryOnceAfterRateLimit(
       () => findMusicBrainzArtist(artistName),
@@ -268,7 +284,7 @@ export async function searchMusicBrainzArtists(
   if (unavailableNow()) return { ok: false }
 
   const safeLimit = Math.min(Math.max(limit, 1), 25)
-  const encoded = encodeURIComponent(trimmed)
+  const encoded = encodeURIComponent(escapeLucene(trimmed))
   const url = `https://musicbrainz.org/ws/2/artist/?query=artist:${encoded}&fmt=json&limit=${safeLimit}`
   const request = () =>
     fetchWithTimeout(
@@ -850,10 +866,7 @@ const genreLookup: ArtistLookup<string[]> = {
     const artist = await resolveArtist(artistName)
     // The best hit can be another artist. Saved genres are never replaced, so
     // only an equal name counts.
-    if (
-      !artist?.wikidataId ||
-      artist.name.trim().toLowerCase() !== artistName.trim().toLowerCase()
-    ) {
+    if (!artist?.wikidataId || !isSameArtistName(artist.name, artistName)) {
       return null
     }
 

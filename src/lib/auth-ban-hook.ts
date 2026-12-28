@@ -3,7 +3,7 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
 } from "better-auth/api"
-import { checkUserBan } from "./ban"
+import { checkUserBan } from "@/lib/ban"
 
 /**
  * Refuses banned callers on Better Auth's admin routes. Those check only the

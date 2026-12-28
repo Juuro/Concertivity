@@ -3,8 +3,9 @@
 No new tables or columns.
 
 ## Session
-- New index on `userId`.
-- All rows of a user are deleted when that user is banned.
+- New indexes on `userId` and `impersonatedBy`.
+- All rows of a user are deleted when that user is banned, also those that name them in `impersonatedBy`.
+- A migration does the same once for users who are already banned.
 
 ## User (ban fields)
 

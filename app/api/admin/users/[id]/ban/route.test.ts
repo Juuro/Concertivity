@@ -125,7 +125,7 @@ describe("POST /api/admin/users/[id]/ban sessions", () => {
     expect((await ban({})).status).toBe(200)
 
     expect(tx.session.deleteMany).toHaveBeenCalledExactlyOnceWith({
-      where: { userId: "u2" },
+      where: { OR: [{ userId: "u2" }, { impersonatedBy: "u2" }] },
     })
     expect(tx.user.updateMany).toHaveBeenCalledOnce()
     expect(tx.adminActivity.create).toHaveBeenCalledOnce()

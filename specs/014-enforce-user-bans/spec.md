@@ -111,7 +111,7 @@ Anyone can send feedback without signing in. This keeps working, but a caller re
 - A user signs in at the same moment as they are banned and a session survives: their changes are still refused.
 - A banned user requests deletion of their own account: refused. They request deletion and data export through support.
 - The enrichment request for a single band looks like a read but changes data, so it is refused for banned users.
-- A user was banned before this change and still has sessions: their changes are refused, although the sessions are not removed.
+- A user was banned before this change and still has sessions: the release removes them once. Until then their changes are refused.
 - The payment provider is unavailable during a ban: the ban applies, and the admin is told to cancel the subscription by hand.
 - A user whose earlier ban has expired but was never cleared is banned again: the new ban applies. The request is not refused as "already banned".
 - A ban is lifted or expires: ended sessions do not come back; the user signs in again.
@@ -124,7 +124,7 @@ Anyone can send feedback without signing in. This keeps working, but a caller re
 
 **Ending sessions**
 
-- **FR-001**: Banning a user MUST end all sessions of that user, and only of that user.
+- **FR-001**: Banning a user MUST end all sessions of that user, including those in which they act as somebody else, and no other sessions.
 - **FR-002**: The ban, the ending of sessions and the admin activity record MUST be applied together or not at all.
 - **FR-003**: A refused ban request MUST NOT end any session.
 
@@ -175,12 +175,12 @@ Anyone can send feedback without signing in. This keeps working, but a caller re
 - **Subscription cancellation extends the brief**: Issue #383 does not mention billing. It was added during clarification.
 - **Account deletion stays blocked for banned users**: This is a deliberate maintainer decision from the brief. Support handles export and deletion requests.
 - **The sign-in system's own routes**, except its admin routes, can still accept a remembered sign-in for up to 5 minutes after a ban. The brief accepts this.
+- **Sessions of users banned before this change are removed**: The brief left this out. The maintainer added it during review, because a banned admin with an old session could lift their own ban.
 - **Out of scope**:
   - changes to the "banned" page, which can no longer be reached once the remembered sign-in runs out
   - self-service export or deletion for banned users
   - ban checks on routes that only read, including data export
   - how long a sign-in is remembered
   - cancelling subscriptions of users banned before this change, and refunds
-  - removing sessions of users banned before this change
   - sign-in tokens for native apps (#394), consistent admin status codes (#388), gaps in the admin activity log (#390), and other changes to band enrichment (#382)
 - No new or changed stored information, no new third-party services and no new screens. The only new texts on screens are the message to the admin about a failed cancellation and its label in the activity log.

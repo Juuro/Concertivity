@@ -81,7 +81,10 @@ export async function banUser({
     })
     if (count === 0) return false
 
-    await tx.session.deleteMany({ where: { userId: user.id } })
+    // Also the sessions in which a banned admin acts as somebody else.
+    await tx.session.deleteMany({
+      where: { OR: [{ userId: user.id }, { impersonatedBy: user.id }] },
+    })
 
     await tx.adminActivity.create({
       data: {

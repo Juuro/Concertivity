@@ -138,13 +138,24 @@ export const bandEntrySchema = z.object({
   isHeadliner: z.boolean().optional(),
 })
 
+/**
+ * Keeps one entry per band; a headliner entry wins. Stored concerts can hold a
+ * band as shared headliner and as the user's support act (for example after an
+ * admin band merge), and the edit form sends both entries back.
+ */
 export const bandIdsSchema = z
   .array(bandEntrySchema)
   .max(MAX_BANDS_PER_CONCERT)
-  .refine(
-    (items) => new Set(items.map((item) => item.bandId)).size === items.length,
-    "must not contain duplicate bandId values"
-  )
+  .transform((items) => {
+    const byId = new Map<string, z.output<typeof bandEntrySchema>>()
+    for (const item of items) {
+      const kept = byId.get(item.bandId)
+      if (!kept || (item.isHeadliner && !kept.isHeadliner)) {
+        byId.set(item.bandId, item)
+      }
+    }
+    return [...byId.values()]
+  })
 
 function costFieldSchema<Empty extends null | undefined>(emptyValue: Empty) {
   return z

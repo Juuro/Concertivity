@@ -6,14 +6,17 @@ import { isBanActive } from "@/lib/ban"
 import { headers } from "next/headers"
 import { createConcert } from "@/lib/concerts/mutations/create"
 import { revalidateConcertCaches } from "@/lib/concerts/revalidate"
-import { ConcertAlreadyExistsError } from "@/lib/concerts/errors"
+import {
+  ConcertAlreadyExistsError,
+  InvalidConcertReferenceError,
+} from "@/lib/concerts/errors"
 import { getConcertsPaginated } from "@/lib/concerts/pagination"
 import { applyPublicProfilePrivacy } from "@/lib/concerts/public-privacy"
 import type { CreateConcertInput, ConcertFilters } from "@/lib/concerts/types"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { prisma } from "@/lib/prisma"
 import { enforceRateLimit } from "@/lib/rate-limit"
-import { validateConcertReferences } from "@/lib/concerts/validateReferences"
+import { assertConcertReferencesExist } from "@/lib/concerts/validateReferences"
 import { createConcertSchema } from "@/lib/validations/concerts"
 import { textSchema } from "@/lib/validations/fields"
 import { concertFiltersQuery } from "@/lib/validations/lists"
@@ -171,8 +174,7 @@ export async function POST(request: NextRequest) {
       bandIds,
     } = parsed.data
 
-    const refs = await validateConcertReferences({ bandIds, festivalId })
-    if (!refs.ok) return refs.response
+    await assertConcertReferencesExist({ bandIds, festivalId })
 
     // Resolve festival: use provided ID or create from name
     let resolvedFestivalId = festivalId
@@ -204,6 +206,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(concert, { status: 201 })
   } catch (error) {
+    if (error instanceof InvalidConcertReferenceError) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
     if (error instanceof ConcertAlreadyExistsError) {
       return NextResponse.json(
         {

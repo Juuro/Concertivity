@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
 import { requireActiveSession } from "@/lib/active-session"
 import { auth } from "@/lib/auth"
+import { InvalidConcertReferenceError } from "@/lib/concerts/errors"
 import { revalidateConcertCaches } from "@/lib/concerts/revalidate"
 import { headers } from "next/headers"
 import type { UpdateConcertInput } from "@/lib/concerts/types"
@@ -10,7 +11,7 @@ import { updateConcert } from "@/lib/concerts/mutations/update"
 import { deleteConcert } from "@/lib/concerts/mutations/delete"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { enforceRateLimit } from "@/lib/rate-limit"
-import { validateConcertReferences } from "@/lib/concerts/validateReferences"
+import { assertConcertReferencesExist } from "@/lib/concerts/validateReferences"
 import {
   concertIdSchema,
   updateConcertSchema,
@@ -87,8 +88,7 @@ export async function PUT(
       bandIds,
     } = parsed.data
 
-    const refs = await validateConcertReferences({ bandIds, festivalId })
-    if (!refs.ok) return refs.response
+    await assertConcertReferencesExist({ bandIds, festivalId })
 
     // Resolve festival: use provided ID, create from name, or clear
     let resolvedFestivalId: string | null | undefined = festivalId
@@ -123,6 +123,9 @@ export async function PUT(
 
     return NextResponse.json(concert)
   } catch (error) {
+    if (error instanceof InvalidConcertReferenceError) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
     Sentry.captureException(error)
     console.error("Error updating concert:", error)
     return NextResponse.json(

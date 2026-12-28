@@ -5,3 +5,11 @@ export class ConcertAlreadyExistsError extends Error {
     this.name = "ConcertAlreadyExistsError"
   }
 }
+
+/** Thrown when a concert write refers to a band or festival that does not exist. */
+export class InvalidConcertReferenceError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "InvalidConcertReferenceError"
+  }
+}

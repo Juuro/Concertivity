@@ -495,7 +495,6 @@ describe("POST /api/concerts", () => {
     ["invalid isFestival", { isFestival: "yes" }],
     ["blank festivalName", { isFestival: true, festivalName: "   " }],
     ["empty bandId", { bandIds: [{ bandId: "" }] }],
-    ["duplicate bandId", { bandIds: [{ bandId: "b1" }, { bandId: "b1" }] }],
   ])("returns 400 for %s without writing anything", async (_label, patch) => {
     const res = await post({ ...validBody, ...patch })
 

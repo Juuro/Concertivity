@@ -140,16 +140,6 @@ describe("createConcertSchema", () => {
       { ...VALID_CREATE, bandIds: [{ bandId: "b1", isHeadliner: "yes" }] },
     ],
     [
-      "duplicate bandId",
-      {
-        ...VALID_CREATE,
-        bandIds: [
-          { bandId: "b1", isHeadliner: true },
-          { bandId: "b1", isHeadliner: false },
-        ],
-      },
-    ],
-    [
       "too many bandIds",
       {
         ...VALID_CREATE,
@@ -160,6 +150,31 @@ describe("createConcertSchema", () => {
     ],
   ])("rejects %s", (_label, body) => {
     expect(createConcertSchema.safeParse(body).success).toBe(false)
+  })
+})
+
+describe("bandIds with a repeated band", () => {
+  it.each([
+    ["create", createConcertSchema],
+    ["update", updateConcertSchema],
+  ])("keeps one entry on %s and lets the headliner win", (_label, schema) => {
+    const parsed = schema.parse({
+      ...VALID_CREATE,
+      bandIds: [
+        { bandId: "b1", isHeadliner: true },
+        { bandId: "b2", isHeadliner: false },
+        { bandId: "b3" },
+        { bandId: "b1", isHeadliner: false },
+        { bandId: "b2", isHeadliner: true },
+        { bandId: "b3" },
+      ],
+    })
+
+    expect(parsed.bandIds).toEqual([
+      { bandId: "b1", isHeadliner: true },
+      { bandId: "b2", isHeadliner: true },
+      { bandId: "b3" },
+    ])
   })
 })
 

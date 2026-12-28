@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { auth } from "@/lib/auth"
+import { getSession } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { revalidateConcertCaches } from "@/lib/concerts/revalidate"
 import { getOrCreateFestival } from "@/lib/festivals"
@@ -14,7 +14,12 @@ vi.mock("@/lib/rate-limit", () => ({
   enforceRateLimit: vi.fn(async () => null),
 }))
 vi.mock("@/lib/auth", () => ({
-  auth: { api: { getSession: vi.fn() } },
+  auth: { api: {} },
+  getSession: vi.fn(),
+}))
+vi.mock("@/lib/ban", async (original) => ({
+  ...(await original<typeof import("@/lib/ban")>()),
+  checkUserBan: async () => ({ banned: false }),
 }))
 vi.mock("@/lib/concerts/revalidate", () => ({
   revalidateConcertCaches: vi.fn(),
@@ -22,7 +27,7 @@ vi.mock("@/lib/concerts/revalidate", () => ({
 vi.mock("@/lib/festivals", () => ({ getOrCreateFestival: vi.fn() }))
 vi.mock("@/lib/concerts/mutations/delete", () => ({ deleteConcert: vi.fn() }))
 
-const getSession = auth.api.getSession as unknown as ReturnType<typeof vi.fn>
+const session = vi.mocked(getSession)
 const revalidate = vi.mocked(revalidateConcertCaches)
 const festival = vi.mocked(getOrCreateFestival)
 const removeConcert = vi.mocked(deleteConcert)
@@ -245,7 +250,7 @@ function setupInMemorySingleAttendeeConcert(
 beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(console, "error").mockImplementation(() => {})
-  getSession.mockResolvedValue({ user: { id: "u1" } })
+  session.mockResolvedValue({ user: { id: "u1" } } as never)
 })
 
 describe("PUT & DELETE /api/concerts/[id] path id validation", () => {
@@ -342,7 +347,6 @@ describe("PUT /api/concerts/[id] input validation and atomicity", () => {
     ["empty festivalId", { festivalId: "" }],
     ["blank festivalName", { isFestival: true, festivalName: "   " }],
     ["invalid bandIds item", { bandIds: [{ bandId: "" }] }],
-    ["duplicate bandIds", { bandIds: [{ bandId: "b1" }, { bandId: "b1" }] }],
   ])("answers 400 for %s without changing anything", async (_label, body) => {
     const { state } = setupInMemorySingleAttendeeConcert("c1", "u1", ["b1"])
 
@@ -354,6 +358,26 @@ describe("PUT /api/concerts/[id] input validation and atomicity", () => {
     expect(state.cost).toBe(40)
     expect(festival).not.toHaveBeenCalled()
     expect(revalidate).not.toHaveBeenCalled()
+  })
+
+  it("saves a cost edit when the form sends a headliner again as support act", async () => {
+    const { state } = setupInMemorySingleAttendeeConcert("c1", "u1", ["b1"])
+
+    const res = await putRequest("c1", {
+      cost: 55,
+      bandIds: [
+        { bandId: "b1", isHeadliner: true },
+        { bandId: "b1", isHeadliner: false },
+      ],
+    })
+
+    expect(res.status).toBe(200)
+    expect(state.cost).toBe(55)
+    expect(state.headliners).toEqual([
+      { concertId: "c1", bandId: "b1", isHeadliner: true, sortOrder: 0 },
+    ])
+    expect(state.supportingActIds).toEqual([])
+    expect(revalidate).toHaveBeenCalledWith("u1")
   })
 
   it("answers 400 when festivalId does not exist", async () => {

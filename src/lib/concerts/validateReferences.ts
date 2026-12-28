@@ -1,21 +1,17 @@
-import { NextResponse } from "next/server"
+import { InvalidConcertReferenceError } from "@/lib/concerts/errors"
 import { prisma } from "@/lib/prisma"
 
-export type ReferenceValidationResult =
-  | { ok: true }
-  | { ok: false; response: NextResponse<{ error: string }> }
-
 /**
- * Verifies that every referenced `bandId` and `festivalId` exists in the
- * database before any write (including festival creation) runs.
+ * Throws `InvalidConcertReferenceError` unless every referenced `bandId` and
+ * `festivalId` exists. Call it before any write, including festival creation.
  */
-export async function validateConcertReferences({
+export async function assertConcertReferencesExist({
   bandIds,
   festivalId,
 }: {
   bandIds?: ReadonlyArray<{ bandId: string }>
   festivalId?: string | null
-}): Promise<ReferenceValidationResult> {
+}): Promise<void> {
   if (bandIds && bandIds.length > 0) {
     const uniqueBandIds = [...new Set(bandIds.map((entry) => entry.bandId))]
     const existingBands = await prisma.band.findMany({
@@ -23,13 +19,9 @@ export async function validateConcertReferences({
       select: { id: true },
     })
     if (existingBands.length !== uniqueBandIds.length) {
-      return {
-        ok: false,
-        response: NextResponse.json(
-          { error: "bandIds: one or more bands do not exist" },
-          { status: 400 }
-        ),
-      }
+      throw new InvalidConcertReferenceError(
+        "bandIds: one or more bands do not exist"
+      )
     }
   }
 
@@ -39,15 +31,7 @@ export async function validateConcertReferences({
       select: { id: true },
     })
     if (!existingFestival) {
-      return {
-        ok: false,
-        response: NextResponse.json(
-          { error: "festivalId: festival not found" },
-          { status: 400 }
-        ),
-      }
+      throw new InvalidConcertReferenceError("festivalId: festival not found")
     }
   }
-
-  return { ok: true }
 }

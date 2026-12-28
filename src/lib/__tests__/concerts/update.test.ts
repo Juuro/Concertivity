@@ -698,4 +698,107 @@ describe("update.ts dedicated coverage", () => {
     expect(state.cost).toBe(20)
     expect(state.venue).toBe("Original Venue")
   })
+
+  describe("moving the user to a matching concert", () => {
+    const userId = "user-move"
+    const band = mkBand("band-1", "Band 1", "band-1")
+    const attendance = {
+      id: "att-move",
+      userId,
+      concertId: "c-move",
+      cost: 40,
+      notes: "note",
+      supportingActIds: [],
+    }
+    const concert = (attendees: number) => ({
+      id: "c-move",
+      date: new Date("2024-06-01T00:00:00.000Z"),
+      latitude: 52.52,
+      longitude: 13.4,
+      venue: "Old Venue",
+      normalizedCity: "Berlin",
+      isFestival: false,
+      festivalId: null,
+      festival: null,
+      bands: [{ bandId: "band-1", isHeadliner: true, sortOrder: 0, band }],
+      attendees: [attendance],
+      _count: { attendees },
+    })
+
+    /** A client of its own, so a write that bypasses the transaction shows. */
+    function failingMoveTx() {
+      return {
+        userConcert: {
+          create: vi.fn().mockResolvedValue({}),
+          delete: vi.fn().mockResolvedValue({}),
+          count: vi.fn().mockResolvedValue(0),
+        },
+        concert: {
+          delete: vi.fn().mockRejectedValue(new Error("move failed")),
+        },
+      }
+    }
+
+    function expectMoveInside(tx: ReturnType<typeof failingMoveTx>) {
+      expect(tx.userConcert.create).toHaveBeenCalledTimes(1)
+      expect(tx.userConcert.delete).toHaveBeenCalledTimes(1)
+      expect(tx.concert.delete).toHaveBeenCalledTimes(1)
+      expect(prisma.userConcert.create).not.toHaveBeenCalled()
+      expect(prisma.userConcert.delete).not.toHaveBeenCalled()
+      expect(prisma.concert.delete).not.toHaveBeenCalled()
+    }
+
+    beforeEach(() => {
+      vi.mocked(prisma.userConcert.findUnique).mockReset()
+      vi.mocked(prisma.concert.findUnique).mockReset()
+      vi.mocked(prisma.concert.findMany)
+        .mockReset()
+        .mockResolvedValueOnce([{ id: "c-match" }] as any)
+      vi.mocked(prisma.$transaction).mockReset()
+    })
+
+    test("runs every write of the move after a fork in one transaction", async () => {
+      vi.mocked(prisma.userConcert.findUnique)
+        .mockResolvedValueOnce(attendance as any)
+        .mockResolvedValueOnce(null)
+      vi.mocked(prisma.concert.findUnique).mockResolvedValueOnce(
+        concert(2) as any
+      )
+      const forkTx = {
+        userConcert: { delete: vi.fn() },
+        concert: { create: vi.fn().mockResolvedValue(concert(1)) },
+      }
+      const moveTx = failingMoveTx()
+      vi.mocked(prisma.$transaction)
+        .mockImplementationOnce(async (callback: any) => callback(forkTx))
+        .mockImplementationOnce(async (callback: any) => callback(moveTx))
+
+      await expect(
+        updateConcert("c-move", userId, { venue: "New Venue" })
+      ).rejects.toThrow("move failed")
+
+      expectMoveInside(moveTx)
+    })
+
+    test("runs every write of the move after an update in one transaction", async () => {
+      vi.mocked(prisma.userConcert.findUnique)
+        .mockResolvedValueOnce(attendance as any)
+        .mockResolvedValueOnce(attendance as any)
+        .mockResolvedValueOnce(null)
+      vi.mocked(prisma.concert.findUnique)
+        .mockResolvedValueOnce(concert(1) as any)
+        .mockResolvedValueOnce(concert(1) as any)
+      const moveTx = failingMoveTx()
+      // The venue change is a single write, so only the move opens a transaction.
+      vi.mocked(prisma.$transaction).mockImplementationOnce(
+        async (callback: any) => callback(moveTx)
+      )
+
+      await expect(
+        updateConcert("c-move", userId, { venue: "New Venue" })
+      ).rejects.toThrow("move failed")
+
+      expectMoveInside(moveTx)
+    })
+  })
 })

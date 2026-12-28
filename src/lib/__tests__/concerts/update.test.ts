@@ -780,6 +780,36 @@ describe("update.ts dedicated coverage", () => {
       expectMoveInside(moveTx)
     })
 
+    test("forks when somebody joins while the location is geocoded", async () => {
+      vi.mocked(prisma.concert.findMany).mockReset().mockResolvedValue([])
+      vi.mocked(prisma.userConcert.findUnique).mockResolvedValueOnce(
+        attendance as any
+      )
+      vi.mocked(prisma.concert.findUnique).mockResolvedValueOnce(
+        concert(1) as any
+      )
+      vi.mocked(prisma.userConcert.count).mockResolvedValueOnce(2)
+      const forkTx = {
+        userConcert: { delete: vi.fn() },
+        concert: {
+          create: vi.fn().mockResolvedValue({ ...concert(1), id: "c-fork" }),
+        },
+      }
+      vi.mocked(prisma.$transaction).mockImplementationOnce(
+        async (callback: any) => callback(forkTx)
+      )
+
+      const result = await updateConcert("c-move", userId, {
+        latitude: 48.1,
+        longitude: 11.6,
+        bandIds: [{ bandId: "band-2", isHeadliner: true }],
+      })
+
+      expect(result?.id).toBe("c-fork")
+      expect(prisma.concertBand.deleteMany).not.toHaveBeenCalled()
+      expect(prisma.concert.update).not.toHaveBeenCalled()
+    })
+
     test("runs every write of the move after an update in one transaction", async () => {
       vi.mocked(prisma.userConcert.findUnique)
         .mockResolvedValueOnce(attendance as any)

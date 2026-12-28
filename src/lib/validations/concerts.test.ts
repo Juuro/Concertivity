@@ -153,6 +153,30 @@ describe("createConcertSchema", () => {
   })
 })
 
+describe("numeric strings", () => {
+  it.each([
+    ["5", 5],
+    ["5.", 5],
+    [".5", 0.5],
+    ["+5.25", 5.25],
+    [" 5.25 ", 5.25],
+  ])("reads %j", (text, value) => {
+    expect(updateConcertSchema.parse({ cost: text }).cost).toBe(value)
+  })
+
+  it.each(["latitude", "longitude", "cost"])(
+    "refuses a very long %s without blocking",
+    (field) => {
+      const started = performance.now()
+      const text = `${"1".repeat(200_000)}x`
+      expect(updateConcertSchema.safeParse({ [field]: text }).success).toBe(
+        false
+      )
+      expect(performance.now() - started).toBeLessThan(1000)
+    }
+  )
+})
+
 describe("bandIds with a repeated band", () => {
   it.each([
     ["create", createConcertSchema],

@@ -258,13 +258,17 @@ export async function updateConcert(
     (input.venue !== undefined && input.venue !== existing.venue) ||
     headlinerChanged
 
-  // Fork if multiple attendees AND fork-triggering fields changed
-  if (existing._count.attendees > 1 && forkTriggerFieldsChanged) {
-    return await forkConcertForUser(existing, userId, input, {
+  const forkForUser = () =>
+    forkConcertForUser(existing, userId, input, {
       cost: attendance.cost,
       notes: attendance.notes,
       supportingActIds: attendance.supportingActIds,
     })
+  let attendeeCount = existing._count.attendees
+
+  // Fork if multiple attendees AND fork-triggering fields changed
+  if (attendeeCount > 1 && forkTriggerFieldsChanged) {
+    return await forkForUser()
   }
 
   // Support-act-only edit: same headliner, no core field change → update only UserConcert.supportingActIds
@@ -338,9 +342,20 @@ export async function updateConcert(
       geocodingData?._normalized_city && !geocodingData._is_coordinates
         ? geocodingData._normalized_city
         : null
+
+    // Geocoding can take a while. If somebody joined meanwhile, the concert is
+    // shared now and must be forked instead of changed for them too.
+    if (attendeeCount <= 1) {
+      attendeeCount = await prisma.userConcert.count({
+        where: { concertId: id },
+      })
+      if (attendeeCount > 1 && forkTriggerFieldsChanged) {
+        return await forkForUser()
+      }
+    }
   }
 
-  const isMultiAttendee = existing._count.attendees > 1
+  const isMultiAttendee = attendeeCount > 1
   const replacesBands =
     input.bandIds !== undefined && (headlinerOrderChanged || !isMultiAttendee)
   // Hard guard: for multi-attendee concerts, non-headliner band changes must always be per-user.

@@ -3,14 +3,17 @@ import { idSchema, textSchema } from "@/lib/validations/fields"
 
 export const MAX_VENUE_LENGTH = 200
 export const MAX_FESTIVAL_NAME_LENGTH = 200
-export const MAX_BANDS_PER_CONCERT = 100
+/** Only bounds the request: well above the line-up of a large festival. */
+export const MAX_BANDS_PER_CONCERT = 1000
 /** Maximum value fitting Prisma `@db.Decimal(10, 2)` (99,999,999.99). */
 export const MAX_CONCERT_COST_CENTS = 9_999_999_999
 export const MAX_CONCERT_COST = MAX_CONCERT_COST_CENTS / 100
 
 export const concertIdSchema = idSchema
 
-const NUMERIC_STRING_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)$/
+const MAX_NUMERIC_STRING_LENGTH = 32
+/** Digits after `\d+` need the dot, so a long digit string cannot backtrack. */
+const NUMERIC_STRING_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const ISO_DATETIME_RE =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/
@@ -43,9 +46,9 @@ function parseFiniteNumber(value: unknown): number | null {
     return Number.isFinite(value) ? (value === 0 ? 0 : value) : null
   }
   if (typeof value === "string") {
-    if (value.includes("\u0000")) return null
     const trimmed = value.trim()
-    if (!trimmed || !NUMERIC_STRING_RE.test(trimmed)) return null
+    if (trimmed.length > MAX_NUMERIC_STRING_LENGTH) return null
+    if (!NUMERIC_STRING_RE.test(trimmed)) return null
     const parsed = Number(trimmed)
     return Number.isFinite(parsed) ? (parsed === 0 ? 0 : parsed) : null
   }

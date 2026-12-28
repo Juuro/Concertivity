@@ -67,7 +67,14 @@ async function attempt(
   if (state.expired) return "failed"
 
   state.cancelSent = true
-  await cancelSubscription(paddleSubscriptionId, { effectiveFrom })
+  try {
+    await cancelSubscription(paddleSubscriptionId, { effectiveFrom })
+  } catch (error) {
+    // Paddle refuses a second cancellation, for example when the one from a
+    // timed-out attempt arrives first. Then nothing is left to cancel.
+    const now = await getSubscription(paddleSubscriptionId)
+    if (cancellationFor(now, banExpires)) throw error
+  }
   return "scheduled"
 }
 

@@ -166,6 +166,22 @@ describe("cancelSubscriptionForBan failures", () => {
     expect(cancel).toHaveBeenCalledOnce()
   })
 
+  test("counts a slow cancellation that makes Paddle refuse the second", async () => {
+    remote
+      .mockResolvedValueOnce(atPaddle() as never)
+      .mockResolvedValueOnce(atPaddle() as never)
+      .mockResolvedValueOnce(
+        atPaddle({ scheduledChange: scheduledCancel }) as never
+      )
+    cancel
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockRejectedValueOnce(new Error("already scheduled"))
+
+    expect((await run()).outcome).toBe("scheduled")
+    expect(cancel).toHaveBeenCalledTimes(2)
+    expect(Sentry.captureException).not.toHaveBeenCalled()
+  })
+
   test("gives up after two attempts and reports it", async () => {
     const failure = new Error("5xx")
     cancel.mockRejectedValue(failure)

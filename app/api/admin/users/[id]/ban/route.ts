@@ -148,6 +148,7 @@ export async function DELETE(
         email: true,
         banned: true,
         banReason: true,
+        banExpires: true,
       },
     })
 
@@ -159,16 +160,23 @@ export async function DELETE(
       return NextResponse.json({ error: "User is not banned" }, { status: 400 })
     }
 
-    // Update user and log activity
-    await prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id },
+    // Update user and log activity. The filter names the ban that was read, so
+    // that a newer one is not lifted by mistake.
+    const lifted = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({
+        where: {
+          id,
+          banned: true,
+          banReason: user.banReason,
+          banExpires: user.banExpires,
+        },
         data: {
           banned: false,
           banReason: null,
           banExpires: null,
         },
       })
+      if (count === 0) return false
 
       await tx.adminActivity.create({
         data: {
@@ -182,7 +190,14 @@ export async function DELETE(
           },
         },
       })
+      return true
     })
+    if (!lifted) {
+      return NextResponse.json(
+        { error: "The ban has changed. Reload and try again." },
+        { status: 409 }
+      )
+    }
 
     return NextResponse.json({
       success: true,

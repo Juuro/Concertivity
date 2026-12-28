@@ -270,6 +270,31 @@ describe("POST /api/admin/users/[id]/ban subscription", () => {
     expect(Sentry.captureException).toHaveBeenCalledOnce()
   })
 
+  test("a newer ban is not lifted by mistake", async () => {
+    const banExpires = new Date("2999-01-01")
+    db.user.findUnique.mockResolvedValue({
+      id: "u2",
+      banned: true,
+      banReason: "spam",
+      banExpires,
+    })
+    db.user.updateMany.mockResolvedValue({ count: 0 })
+
+    const res = await DELETE(
+      new NextRequest("http://localhost/x", { method: "DELETE" }),
+      context()
+    )
+
+    expect(res.status).toBe(409)
+    expect(db.user.updateMany.mock.calls[0][0].where).toEqual({
+      id: "u2",
+      banned: true,
+      banReason: "spam",
+      banExpires,
+    })
+    expect(db.adminActivity.create).not.toHaveBeenCalled()
+  })
+
   test("is not touched when a ban is lifted", async () => {
     db.user.findUnique.mockResolvedValue({ id: "u2", banned: true })
     const res = await DELETE(

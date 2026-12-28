@@ -62,6 +62,8 @@ Request unchanged. The success response (200) gains one field:
 
 `400 "User is already banned"` now applies only to an active ban.
 
+`DELETE /api/admin/users/[id]/ban` answers `409 "The ban has changed. Reload and try again."` if the ban was changed while the request ran.
+
 ## Admin screen
 
 For `failed`, a second toast appears next to the success toast. It is an error toast that stays until dismissed:

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, test, vi } from "vitest"
-import { auth } from "@/lib/auth"
+import { getSession } from "@/lib/auth"
 import { PUT } from "./route"
 
 const db = vi.hoisted(() => ({
@@ -11,7 +11,10 @@ const db = vi.hoisted(() => ({
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }))
-vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }))
+vi.mock("@/lib/auth", () => ({ getSession: vi.fn() }))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
 
 const put = (body: unknown) =>
@@ -33,7 +36,7 @@ const settings = {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(auth.api.getSession).mockResolvedValue({
+  vi.mocked(getSession).mockResolvedValue({
     user: { id: "u1" },
   } as never)
   db.user.update.mockResolvedValue({ id: "u1" })

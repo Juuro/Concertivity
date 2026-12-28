@@ -23,6 +23,9 @@ vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession: vi.fn(async () => ({ user: { id: "u1" } })) } },
   getSession: vi.fn(),
 }))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
 vi.mock("@/lib/github/feedback-issues", () => ({
   createFeedbackIssue: vi.fn(),

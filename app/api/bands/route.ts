@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs"
 import { after, NextRequest, NextResponse } from "next/server"
-import { auth } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
 import { headers } from "next/headers"
 import { createBand, enrichBandData, type CreateBandInput } from "@/lib/bands"
 import { slugify } from "@/utils/helpers"
@@ -10,13 +10,9 @@ import { createBandSchema } from "@/lib/validations/bands"
 import { parseBody } from "@/lib/validations/request"
 
 export async function POST(request: NextRequest) {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  })
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   const limited = await enforceRateLimit(request, {
     group: "mutation",

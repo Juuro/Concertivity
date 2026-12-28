@@ -12,7 +12,7 @@ High-signal instructions for coding agents. Keep this file concise and non-obvio
 
 ## Security / Privacy Guardrails (Non-Negotiable)
 
-- Any mutating API route must verify session via `auth.api.getSession()`.
+- Any mutating API route must get its session from `requireActiveSession()` in `src/lib/active-session.ts` (`readActiveSession()` if anonymous callers are allowed). It also refuses banned users. See `docs/adr/0007-ban-check-on-changing-api-routes.md`.
 - Update/delete operations on user data must verify ownership (`userId`-scoped access).
 - Validate all external input (Zod preferred). Never trust client payloads.
 - Never expose sensitive server data in client responses.

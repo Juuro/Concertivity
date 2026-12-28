@@ -39,6 +39,9 @@ vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession: mocks.session } },
   getSession: mocks.session,
 }))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", () => ({ prisma: mocks.db }))
 vi.mock("@/lib/bands", () => ({ updateBand: mocks.updateBand }))
 vi.mock("@/lib/concerts/read", () => ({

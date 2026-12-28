@@ -1,11 +1,14 @@
 // @vitest-environment node
+import * as Sentry from "@sentry/nextjs"
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import { getSession } from "@/lib/auth"
+import { cancelSubscriptionForBan } from "@/lib/paddle/ban"
 import { DELETE, POST } from "./route"
 
 const db = vi.hoisted(() => ({
   user: { findUnique: vi.fn(), update: vi.fn() },
+  session: { deleteMany: vi.fn() },
   adminActivity: { create: vi.fn() },
   $transaction: vi.fn(),
 }))
@@ -13,8 +16,14 @@ const db = vi.hoisted(() => ({
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/auth", () => ({ auth: {}, getSession: vi.fn() }))
+vi.mock("@/lib/ban", async (original) => ({
+  ...(await original<typeof import("@/lib/ban")>()),
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
+vi.mock("@/lib/paddle/ban", () => ({ cancelSubscriptionForBan: vi.fn() }))
 
+const cancelSubscription = vi.mocked(cancelSubscriptionForBan)
 const admin = { user: { id: "admin1", role: "admin" } }
 const context = (id = "u2") => ({ params: Promise.resolve({ id }) })
 const ban = (body?: unknown, id?: string) =>
@@ -33,6 +42,10 @@ const banData = () => db.user.update.mock.calls[0][0].data
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(getSession).mockResolvedValue(admin as never)
+  cancelSubscription.mockResolvedValue({
+    outcome: "not_needed",
+    paddleSubscriptionId: null,
+  })
   db.user.findUnique.mockResolvedValue({ id: "u2", banned: false })
   db.$transaction.mockImplementation(async (run: (tx: typeof db) => unknown) =>
     run(db)
@@ -95,5 +108,160 @@ describe("POST /api/admin/users/[id]/ban input", () => {
       user: { id: "u3", role: "user" },
     } as never)
     expect((await ban("{")).status).toBe(403)
+  })
+})
+
+describe("POST /api/admin/users/[id]/ban sessions", () => {
+  test("ends all sessions of the user, and only theirs, with the ban", async () => {
+    // Only the transaction client can write, so a write outside it would fail.
+    const tx = {
+      user: { update: vi.fn() },
+      session: { deleteMany: vi.fn() },
+      adminActivity: { create: vi.fn() },
+    }
+    db.$transaction.mockImplementation(async (run) => run(tx))
+
+    expect((await ban({})).status).toBe(200)
+
+    expect(tx.session.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { userId: "u2" },
+    })
+    expect(tx.user.update).toHaveBeenCalledOnce()
+    expect(tx.adminActivity.create).toHaveBeenCalledOnce()
+    expect(db.user.update).not.toHaveBeenCalled()
+    expect(db.session.deleteMany).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ["the ban", () => db.user.update],
+    ["ending the sessions", () => db.session.deleteMany],
+    ["the activity record", () => db.adminActivity.create],
+  ])("fails as a whole when %s fails", async (_label, step) => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    step().mockRejectedValue(new Error("db down"))
+    expect((await ban({})).status).toBe(500)
+    expect(cancelSubscription).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ["an unreadable body", 400, () => ban("{")],
+    ["a past expiry", 400, () => ban({ expiresAt: "2000-01-01T10:00:00Z" })],
+    ["a self-ban", 400, () => ban({}, "admin1")],
+    [
+      "an unknown user",
+      404,
+      () => {
+        db.user.findUnique.mockResolvedValue(null)
+        return ban({})
+      },
+    ],
+    [
+      "a user with a running ban",
+      400,
+      () => {
+        db.user.findUnique.mockResolvedValue({
+          id: "u2",
+          banned: true,
+          banExpires: new Date("2999-01-01"),
+        })
+        return ban({})
+      },
+    ],
+    [
+      "a caller who is not an admin",
+      403,
+      () => {
+        vi.mocked(getSession).mockResolvedValue({
+          user: { id: "u3", role: "user" },
+        } as never)
+        return ban({})
+      },
+    ],
+  ])("ends no session for %s", async (_label, status, call) => {
+    expect((await call()).status).toBe(status)
+    expect(db.session.deleteMany).not.toHaveBeenCalled()
+    expect(cancelSubscription).not.toHaveBeenCalled()
+  })
+
+  test("bans again when the earlier ban has expired", async () => {
+    db.user.findUnique.mockResolvedValue({
+      id: "u2",
+      banned: true,
+      banExpires: new Date("2000-01-01"),
+    })
+    expect((await ban({})).status).toBe(200)
+    expect(db.session.deleteMany).toHaveBeenCalledOnce()
+  })
+})
+
+describe("POST /api/admin/users/[id]/ban subscription", () => {
+  test("cancels after the ban is saved and reports the outcome", async () => {
+    let saved = false
+    db.$transaction.mockImplementation(async (run) => {
+      await run(db)
+      saved = true
+    })
+    cancelSubscription.mockImplementation(async () => {
+      expect(saved).toBe(true)
+      return { outcome: "scheduled", paddleSubscriptionId: "sub_1" }
+    })
+
+    const res = await ban({ expiresAt: "2099-01-01T10:00:00Z" })
+
+    expect((await res.json()).subscriptionCancellation).toBe("scheduled")
+    expect(cancelSubscription).toHaveBeenCalledExactlyOnceWith(
+      "u2",
+      new Date("2099-01-01T10:00:00Z")
+    )
+    expect(db.adminActivity.create).toHaveBeenCalledOnce()
+  })
+
+  test("keeps the ban and records a failed cancellation", async () => {
+    db.user.findUnique.mockResolvedValue({
+      id: "u2",
+      name: "Ann",
+      banned: false,
+    })
+    cancelSubscription.mockResolvedValue({
+      outcome: "failed",
+      paddleSubscriptionId: "sub_1",
+    })
+
+    const res = await ban({})
+
+    expect(res.status).toBe(200)
+    expect((await res.json()).subscriptionCancellation).toBe("failed")
+    expect(db.adminActivity.create).toHaveBeenLastCalledWith({
+      data: {
+        userId: "admin1",
+        action: "user_ban_subscription_cancel_failed",
+        targetType: "user",
+        targetId: "u2",
+        details: { userName: "Ann", paddleSubscriptionId: "sub_1" },
+      },
+    })
+  })
+
+  test("stays a success when the failure cannot be recorded", async () => {
+    cancelSubscription.mockResolvedValue({
+      outcome: "failed",
+      paddleSubscriptionId: "sub_1",
+    })
+    db.adminActivity.create
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("db down"))
+
+    expect((await ban({})).status).toBe(200)
+    expect(Sentry.captureException).toHaveBeenCalledOnce()
+  })
+
+  test("is not touched when a ban is lifted", async () => {
+    db.user.findUnique.mockResolvedValue({ id: "u2", banned: true })
+    const res = await DELETE(
+      new NextRequest("http://localhost/x", { method: "DELETE" }),
+      context()
+    )
+    expect(res.status).toBe(200)
+    expect(cancelSubscription).not.toHaveBeenCalled()
   })
 })

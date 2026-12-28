@@ -30,6 +30,9 @@ vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession: session, signOut: vi.fn() } },
   getSession: session,
 }))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", () => {
   const model = new Proxy({}, { get: () => work })
   return {

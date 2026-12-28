@@ -3,12 +3,12 @@ import { checkUserBan, isBanActive } from "@/lib/ban"
 
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
-  update: vi.fn(),
+  updateMany: vi.fn(),
 }))
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    user: { findUnique: mocks.findUnique, update: mocks.update },
+    user: { findUnique: mocks.findUnique, updateMany: mocks.updateMany },
   },
 }))
 
@@ -24,7 +24,7 @@ describe("checkUserBan", () => {
     mocks.findUnique.mockResolvedValue({ banned: false })
 
     expect(await checkUserBan("u1")).toEqual({ banned: false })
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.updateMany).not.toHaveBeenCalled()
   })
 
   it("returns reason and expiry of a running ban", async () => {
@@ -39,17 +39,25 @@ describe("checkUserBan", () => {
       reason: "spam",
       expiresAt: future,
     })
-    expect(mocks.update).not.toHaveBeenCalled()
+    expect(mocks.updateMany).not.toHaveBeenCalled()
   })
 
   it("lifts an expired ban", async () => {
     mocks.findUnique.mockResolvedValue({ banned: true, banExpires: past })
 
     expect(await checkUserBan("u1")).toEqual({ banned: false })
-    expect(mocks.update).toHaveBeenCalledWith({
-      where: { id: "u1" },
+    // The filter repeats the condition, so a ban saved in between survives.
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: "u1", banned: true, banExpires: { lt: expect.any(Date) } },
       data: { banned: false, banReason: null, banExpires: null },
     })
+  })
+
+  it("never lifts a permanent ban", async () => {
+    mocks.findUnique.mockResolvedValue({ banned: true, banExpires: null })
+
+    expect((await checkUserBan("u1")).banned).toBe(true)
+    expect(mocks.updateMany).not.toHaveBeenCalled()
   })
 })
 

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, test, vi } from "vitest"
-import { auth } from "@/lib/auth"
+import { getSession } from "@/lib/auth"
 import { POST } from "./route"
 
 const { createBand, enrichBandData, findUnique, scheduled } = vi.hoisted(
@@ -21,7 +21,10 @@ vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }))
 vi.mock("@/lib/auth", () => ({
-  auth: { api: { getSession: vi.fn(async () => ({ user: { id: "u1" } })) } },
+  getSession: vi.fn(async () => ({ user: { id: "u1" } })),
+}))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
 }))
 vi.mock("@/lib/bands", () => ({ createBand, enrichBandData }))
 vi.mock("@/lib/prisma", () => ({ prisma: { band: { findUnique } } }))
@@ -177,7 +180,7 @@ describe("POST /api/bands input", () => {
   })
 
   test("answers 401 before looking at the input", async () => {
-    vi.mocked(auth.api.getSession).mockResolvedValueOnce(null)
+    vi.mocked(getSession).mockResolvedValueOnce(null)
     expect((await post({ name: 5 })).status).toBe(401)
   })
 })

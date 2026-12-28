@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextResponse } from "next/server"
-import { getSession } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
 
@@ -9,9 +9,10 @@ import { prisma } from "@/lib/prisma"
  * Called when admin dashboard loads.
  */
 export async function POST() {
-  const session = await getSession(await headers())
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
 
-  if (!session?.user || session.user.role !== "admin") {
+  if (caller.session.user.role !== "admin") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 

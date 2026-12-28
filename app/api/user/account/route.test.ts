@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { auth } from "@/lib/auth"
+import { getSession as readSession } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import {
   erasePaddleDataForUser,
@@ -14,7 +14,11 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/auth", () => ({
-  auth: { api: { getSession: vi.fn(), signOut: vi.fn() } },
+  auth: { api: { signOut: vi.fn() } },
+  getSession: vi.fn(),
+}))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: { user: { delete: vi.fn() } } }))
 vi.mock("@/lib/paddle/gdpr", async (importOriginal) => ({
@@ -22,9 +26,7 @@ vi.mock("@/lib/paddle/gdpr", async (importOriginal) => ({
   erasePaddleDataForUser: vi.fn(),
 }))
 
-const getSession = vi.mocked(auth.api.getSession) as unknown as ReturnType<
-  typeof vi.fn
->
+const getSession = vi.mocked(readSession) as unknown as ReturnType<typeof vi.fn>
 const erase = vi.mocked(erasePaddleDataForUser)
 const deleteUser = vi.mocked(prisma.user.delete)
 

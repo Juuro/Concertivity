@@ -64,6 +64,10 @@ vi.mock("@/lib/auth", () => ({
   auth: { api: { sendVerificationEmail: mocks.fn("sendEmail") } },
   getSession: vi.fn(async () => ({ user: { id: "a1", role: "admin" } })),
 }))
+vi.mock("@/lib/ban", async (original) => ({
+  ...(await original<typeof import("@/lib/ban")>()),
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", () => ({ prisma: mocks.db }))
 vi.mock("@/generated/prisma/client", () => ({
   Prisma: { DbNull: null, sql: (parts: TemplateStringsArray) => parts },

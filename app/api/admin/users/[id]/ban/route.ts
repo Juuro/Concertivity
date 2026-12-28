@@ -1,22 +1,43 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { auth, getSession } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
+import { banUser, isBanActive } from "@/lib/ban"
+import { cancelSubscriptionForBan } from "@/lib/paddle/ban"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
 import { banUserSchema } from "@/lib/validations/ban"
 import { idSchema } from "@/lib/validations/fields"
 import { parseBody } from "@/lib/validations/request"
 
+/** Tells admins to cancel by hand. The ban is already saved, so never throws. */
+async function recordFailedCancellation(
+  adminId: string,
+  user: { id: string; name: string | null; email: string },
+  paddleSubscriptionId: string | null
+) {
+  try {
+    await prisma.adminActivity.create({
+      data: {
+        userId: adminId,
+        action: "user_ban_subscription_cancel_failed",
+        targetType: "user",
+        targetId: user.id,
+        details: { userName: user.name || user.email, paddleSubscriptionId },
+      },
+    })
+  } catch (error) {
+    Sentry.captureException(error)
+  }
+}
+
 // POST - Ban a user
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession(await headers())
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   if (session.user.role !== "admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
@@ -42,45 +63,42 @@ export async function POST(
   try {
     const user = await prisma.user.findUnique({
       where: { id },
-      select: { id: true, name: true, email: true, banned: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        banned: true,
+        banExpires: true,
+      },
     })
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
-    if (user.banned) {
+    if (isBanActive(user)) {
       return NextResponse.json(
         { error: "User is already banned" },
         { status: 400 }
       )
     }
 
-    // Update user and log activity
-    await prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id },
-        data: {
-          banned: true,
-          banReason: reason,
-          banExpires,
-        },
-      })
-
-      await tx.adminActivity.create({
-        data: {
-          userId: session.user.id,
-          action: "user_ban",
-          targetType: "user",
-          targetId: id,
-          details: {
-            userName: user.name || user.email,
-            reason,
-            expiresAt: banExpires?.toISOString(),
-          },
-        },
-      })
+    await banUser({
+      adminId: session.user.id,
+      user,
+      reason,
+      expiresAt: banExpires,
     })
+
+    // After the commit: a Paddle outage must not stop or undo the ban.
+    const cancellation = await cancelSubscriptionForBan(user.id, banExpires)
+    if (cancellation.outcome === "failed") {
+      await recordFailedCancellation(
+        session.user.id,
+        user,
+        cancellation.paddleSubscriptionId
+      )
+    }
 
     return NextResponse.json({
       success: true,
@@ -92,6 +110,7 @@ export async function POST(
         banReason: reason,
         banExpires,
       },
+      subscriptionCancellation: cancellation.outcome,
     })
   } catch (error) {
     Sentry.captureException(error)
@@ -105,11 +124,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSession(await headers())
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   if (session.user.role !== "admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })

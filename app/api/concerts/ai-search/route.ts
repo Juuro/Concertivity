@@ -2,7 +2,7 @@ import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { headers } from "next/headers"
-import { auth } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
 import { isFeatureEnabled, FEATURE_FLAGS } from "@/utils/featureFlags"
 import { enforceRateLimit } from "@/lib/rate-limit"
 import { searchConcertCandidates } from "@/lib/concerts/aiSearch"
@@ -22,10 +22,9 @@ const bodySchema = z
   .strict()
 
 export async function POST(request: NextRequest) {
-  const session = await auth.api.getSession({ headers: await headers() })
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   if (!isFeatureEnabled(FEATURE_FLAGS.ENABLE_CONCERT_AI_SEARCH, false)) {
     return NextResponse.json(

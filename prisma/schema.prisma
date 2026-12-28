@@ -76,6 +76,8 @@ model Session {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
+  @@index([impersonatedBy])
   @@map("session")
 }
 
@@ -176,11 +178,10 @@ model Band {
   slug      String   @unique
   imageUrl        String?
   imageEnrichedAt DateTime?
-  // Last.fm cached data
-  lastfmUrl  String?
+  lastfmUrl  String? // DEPRECATED: unused since Last.fm was removed (ADR 0006); drop later
   websiteUrl String?
   genres    String[] // Array of genre strings
-  bio       String?
+  bio       String? // DEPRECATED: unused since Last.fm was removed (ADR 0006); drop later
   createdById String?
   updatedById String?
   createdAt DateTime @default(now())

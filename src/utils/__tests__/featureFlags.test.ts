@@ -13,8 +13,8 @@ describe("featureFlags", () => {
     })
 
     it("test_isFeatureEnabled_when_env_var_true_returns_true", () => {
-      vi.stubEnv("ENABLE_LASTFM", "true")
-      expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_LASTFM)).toBe(true)
+      vi.stubEnv("ENABLE_MUSICBRAINZ", "true")
+      expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_MUSICBRAINZ)).toBe(true)
     })
 
     it("test_isFeatureEnabled_when_env_var_1_returns_true", () => {
@@ -23,13 +23,13 @@ describe("featureFlags", () => {
     })
 
     it("test_isFeatureEnabled_when_env_var_yes_returns_true", () => {
-      vi.stubEnv("ENABLE_LASTFM", "yes")
-      expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_LASTFM)).toBe(true)
+      vi.stubEnv("ENABLE_MUSICBRAINZ", "yes")
+      expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_MUSICBRAINZ)).toBe(true)
     })
 
     it("test_isFeatureEnabled_when_env_var_false_returns_false", () => {
-      vi.stubEnv("ENABLE_LASTFM", "false")
-      expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_LASTFM)).toBe(false)
+      vi.stubEnv("ENABLE_MUSICBRAINZ", "false")
+      expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_MUSICBRAINZ)).toBe(false)
     })
 
     it("test_isFeatureEnabled_when_env_var_0_returns_false", () => {
@@ -44,13 +44,13 @@ describe("featureFlags", () => {
     })
 
     it("test_isFeatureEnabled_when_env_var_has_leading_trailing_whitespace_returns_true", () => {
-      vi.stubEnv("ENABLE_LASTFM", "  true  ")
-      expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_LASTFM)).toBe(true)
+      vi.stubEnv("ENABLE_MUSICBRAINZ", "  true  ")
+      expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_MUSICBRAINZ)).toBe(true)
     })
 
     it("test_isFeatureEnabled_when_env_var_is_mixed_case_returns_parsed_boolean", () => {
-      vi.stubEnv("ENABLE_LASTFM", "TRUE")
-      expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_LASTFM)).toBe(true)
+      vi.stubEnv("ENABLE_MUSICBRAINZ", "TRUE")
+      expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_MUSICBRAINZ)).toBe(true)
 
       vi.stubEnv("ENABLE_GEOCODING", "False")
       expect(isFeatureEnabled(FEATURE_FLAGS.ENABLE_GEOCODING)).toBe(false)

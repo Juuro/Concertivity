@@ -1,13 +1,16 @@
 // @vitest-environment node
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { auth } from "@/lib/auth"
+import { getSession as readSession } from "@/lib/auth"
 import { searchConcertCandidates } from "@/lib/concerts/aiSearch"
 import { POST } from "./route"
 
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
-vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }))
+vi.mock("@/lib/auth", () => ({ getSession: vi.fn() }))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/concerts/aiSearch", () => ({
   searchConcertCandidates: vi.fn(),
   buildCreateInputFromSetlist: vi.fn(),
@@ -20,9 +23,7 @@ vi.mock("@/lib/concerts/revalidate", () => ({
 const { enforce } = vi.hoisted(() => ({ enforce: vi.fn() }))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: enforce }))
 
-const getSession = vi.mocked(auth.api.getSession) as unknown as ReturnType<
-  typeof vi.fn
->
+const getSession = vi.mocked(readSession) as unknown as ReturnType<typeof vi.fn>
 
 const body = { prose: "Stones London 1999" }
 const post = () =>

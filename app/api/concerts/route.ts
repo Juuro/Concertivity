@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { auth, getSession } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
+import { getSession } from "@/lib/auth"
 import { isBanActive } from "@/lib/ban"
 import { headers } from "next/headers"
 import { createConcert } from "@/lib/concerts/mutations/create"
@@ -144,13 +145,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  })
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   const limited = await enforceRateLimit(request, {
     group: "mutation",

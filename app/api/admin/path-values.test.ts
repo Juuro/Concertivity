@@ -23,6 +23,9 @@ vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession: vi.fn(async () => ({ user: { id: "u1" } })) } },
   getSession: vi.fn(),
 }))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
 vi.mock("@/lib/github/feedback-issues", () => ({
   createFeedbackIssue: vi.fn(),
@@ -33,7 +36,6 @@ vi.mock("@/lib/github/sync-app-feedback-github", () => ({
 }))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }))
 vi.mock("@/utils/data", () => ({ getGeocodingData: vi.fn() }))
-vi.mock("@/utils/lastfm", () => ({ getArtistInfo: vi.fn() }))
 vi.mock("@/utils/musicbrainz", () => ({
   getArtistImageUrl: vi.fn(),
   getArtistWebsiteUrl: vi.fn(),

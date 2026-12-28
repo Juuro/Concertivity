@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
 import { auth, getSession } from "@/lib/auth"
 import { headers } from "next/headers"
+import { BANDS_WITHOUT_GENRES } from "@/lib/bandFilters"
 import { prisma } from "@/lib/prisma"
 import { pagingQuery } from "@/lib/validations/fields"
 import { parseQuery } from "@/lib/validations/request"
@@ -25,9 +26,7 @@ export async function GET(request: NextRequest) {
   try {
     const [bands, total] = await Promise.all([
       prisma.band.findMany({
-        where: {
-          lastfmUrl: null,
-        },
+        where: BANDS_WITHOUT_GENRES,
         select: {
           id: true,
           name: true,
@@ -43,9 +42,7 @@ export async function GET(request: NextRequest) {
         skip: offset,
       }),
       prisma.band.count({
-        where: {
-          lastfmUrl: null,
-        },
+        where: BANDS_WITHOUT_GENRES,
       }),
     ])
 
@@ -64,7 +61,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     Sentry.captureException(error)
-    console.error("Error fetching bands without Last.fm:", error)
+    console.error("Error fetching bands without genres:", error)
     return NextResponse.json(
       { error: "Failed to fetch bands" },
       { status: 500 }

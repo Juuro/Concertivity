@@ -816,11 +816,7 @@ export default function BandAutocomplete({
                     ? row.id
                     : `suggestion-${row.source}-${row.externalId ?? row.name}`
                 const sourceLabel =
-                  row.kind === "suggestion"
-                    ? row.source === "musicbrainz"
-                      ? "MusicBrainz"
-                      : "Last.fm"
-                    : null
+                  row.kind === "suggestion" ? "MusicBrainz" : null
                 return (
                   <li
                     key={key}

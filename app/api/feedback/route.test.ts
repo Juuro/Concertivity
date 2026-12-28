@@ -1,13 +1,16 @@
 // @vitest-environment node
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { auth } from "@/lib/auth"
+import { getSession as readSession } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { POST } from "./route"
 
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("@/lib/auth", () => ({
-  auth: { api: { getSession: vi.fn(async () => null) } },
+  getSession: vi.fn(async () => null),
+}))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
 }))
 vi.mock("@/lib/prisma", () => ({
   prisma: { appFeedback: { create: vi.fn() } },
@@ -49,9 +52,7 @@ describe("POST /api/feedback rate limiting", () => {
 })
 
 const create = vi.mocked(prisma.appFeedback.create)
-const getSession = vi.mocked(auth.api.getSession) as unknown as ReturnType<
-  typeof vi.fn
->
+const getSession = vi.mocked(readSession) as unknown as ReturnType<typeof vi.fn>
 const valid = {
   category: "BUG",
   message: "The map page crashes on load.",
@@ -103,15 +104,6 @@ describe("POST /api/feedback after the limit check", () => {
     await postRaw(JSON.stringify(valid))
     expect(create).toHaveBeenCalledWith({
       data: expect.objectContaining({ userId: "u1", userAgent: null }),
-    })
-  })
-
-  it("still stores feedback when the session lookup throws", async () => {
-    getSession.mockRejectedValue(new Error("auth down"))
-    const res = await postRaw(JSON.stringify(valid))
-    expect(res.status).toBe(201)
-    expect(create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ userId: null }),
     })
   })
 

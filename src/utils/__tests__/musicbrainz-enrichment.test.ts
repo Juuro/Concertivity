@@ -116,8 +116,18 @@ describe("musicbrainz enrichment", () => {
   })
 
   describe("searchMusicBrainzArtist", () => {
-    it("prefers an exact case-insensitive name match", async () => {
+    const search = async (name: string) => {
       const { searchMusicBrainzArtist } = await load()
+      return settle(searchMusicBrainzArtist(name))
+    }
+
+    it("finds nothing and sends no request when the feature flag is off", async () => {
+      vi.stubEnv("ENABLE_MUSICBRAINZ", "false")
+      await expect(search("Radiohead")).resolves.toBeNull()
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it("prefers an exact case-insensitive name match", async () => {
       route({
         search: () =>
           json({
@@ -127,34 +137,137 @@ describe("musicbrainz enrichment", () => {
             ],
           }),
       })
-      await expect(searchMusicBrainzArtist("radiohead")).resolves.toEqual({
+      await expect(search("radiohead")).resolves.toEqual({
         mbid: "b",
         name: "RADIOHEAD",
       })
     })
 
     it("falls back to the first hit and returns null for no hits", async () => {
-      const { searchMusicBrainzArtist } = await load()
       route({
         search: () =>
           json({ artists: [{ id: "a", name: "Something Else", score: 90 }] }),
       })
-      await expect(searchMusicBrainzArtist("zzz")).resolves.toEqual({
+      await expect(search("zzz")).resolves.toEqual({
         mbid: "a",
         name: "Something Else",
       })
 
-      route({ search: () => json({}) })
-      await expect(searchMusicBrainzArtist("zzz")).resolves.toBeNull()
+      route({ search: () => json({ artists: [] }) })
+      await expect(search("zzz")).resolves.toBeNull()
     })
 
-    it("throws on 503 and on other error statuses", async () => {
-      const { searchMusicBrainzArtist } = await load()
-      route({ search: () => new Response("", { status: 503 }) })
-      await expect(searchMusicBrainzArtist("x")).rejects.toThrow(/rate limit/)
+    it("skips an odd entry and refuses an unusable response", async () => {
+      route({
+        search: () => json({ artists: [{ id: 1 }, { id: "a", name: "Tool" }] }),
+      })
+      await expect(search("tool")).resolves.toEqual({ mbid: "a", name: "Tool" })
 
+      for (const body of [{ error: "x" }, { artists: [{ id: 1 }] }, null]) {
+        route({ search: () => json(body) })
+        await expect(search("tool")).rejects.toThrow()
+      }
+    })
+
+    it("throws on a repeated 503 and on other error statuses", async () => {
+      route({ search: () => new Response("", { status: 503 }) })
+      await expect(search("x")).rejects.toThrow(/rate limit/)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+
+      fetchMock.mockClear()
       route({ search: () => new Response("", { status: 500 }) })
-      await expect(searchMusicBrainzArtist("x")).rejects.toThrow(/500/)
+      await expect(search("x")).rejects.toThrow(/500/)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it("recovers from a single 503", async () => {
+      let searches = 0
+      route({
+        search: () =>
+          ++searches === 1 ? new Response("", { status: 503 }) : happy.search(),
+      })
+      await expect(search("Radiohead")).resolves.toEqual({
+        mbid: "mbid-1",
+        name: "Radiohead",
+      })
+    })
+
+    it("takes its turn and keeps MusicBrainz requests a second apart", async () => {
+      const { searchMusicBrainzArtist, getArtistWebsiteUrl } = await load()
+      const sentAt: number[] = []
+      const timed = (reply: Route) => () => {
+        sentAt.push(Date.now())
+        return reply()
+      }
+      route({ search: timed(happy.search), lookup: timed(happy.lookup) })
+      await settle(
+        Promise.all([
+          getArtistWebsiteUrl("Radiohead"),
+          searchMusicBrainzArtist("Tool"),
+          searchMusicBrainzArtist("Muse"),
+        ])
+      )
+      expect(sentAt).toHaveLength(4)
+      for (let i = 1; i < sentAt.length; i++) {
+        expect(sentAt[i] - sentAt[i - 1]).toBeGreaterThanOrEqual(1000)
+      }
+    })
+
+    it("prefers a match that differs only in punctuation style", async () => {
+      route({
+        search: () =>
+          json({
+            artists: [
+              { id: "a", name: "Guns N\u2019 Roses Tribute" },
+              { id: "b", name: "Guns N\u2019 Roses" },
+            ],
+          }),
+      })
+      await expect(search("Guns N' Roses")).resolves.toMatchObject({
+        mbid: "b",
+      })
+    })
+
+    it("escapes query syntax in the name", async () => {
+      await search("AC/DC")
+      const url = new URL(String(fetchMock.mock.calls[0][0]))
+      expect(url.searchParams.get("query")).toBe("artist:AC\\/DC")
+    })
+
+    it("stops waiting for a busy slot and leaves the queue intact", async () => {
+      const { searchMusicBrainzArtist, getArtistWebsiteUrl } = await load()
+      let searches = 0
+      route({
+        search: () =>
+          ++searches === 1
+            ? new Response(new ReadableStream()) // holds the slot for 10 s
+            : happy.search(),
+      })
+      const website = getArtistWebsiteUrl("Radiohead")
+      const startedAt = Date.now()
+      await expect(settle(searchMusicBrainzArtist("Tool"))).rejects.toThrow(
+        /busy/
+      )
+      expect(Date.now() - startedAt).toBeLessThanOrEqual(5_500)
+      expect(searches).toBe(1)
+
+      await expect(settle(website)).resolves.toBe("https://radiohead.com")
+      await expect(
+        settle(searchMusicBrainzArtist("Radiohead"))
+      ).resolves.toMatchObject({ name: "Radiohead" })
+    })
+
+    it("gives up on a stalled body and lets the next lookup through", async () => {
+      const { searchMusicBrainzArtist, getArtistWebsiteUrl } = await load()
+      route({ search: () => new Response(new ReadableStream()) })
+      await expect(
+        settle(searchMusicBrainzArtist("Tool"), 15_000)
+      ).rejects.toThrow(/timed out/)
+
+      route()
+      await expect(
+        settle(getArtistWebsiteUrl("Radiohead"), 15_000)
+      ).resolves.toBe("https://radiohead.com")
     })
   })
 
@@ -292,6 +405,62 @@ describe("musicbrainz enrichment", () => {
       ).resolves.toBeNull()
     })
 
+    it.each(["search", "lookup", "wikidata", "commons"] as const)(
+      "gives up on a stalled %s body without remembering a miss",
+      async (step) => {
+        const { getArtistImageUrl } = await load()
+        route({ [step]: () => new Response(new ReadableStream()) })
+        await expect(settle(getArtistImageUrl("Radiohead"))).resolves.toBeNull()
+
+        route()
+        await expect(settle(getArtistImageUrl("Radiohead"))).resolves.toBe(
+          "https://upload.wikimedia.org/thumb.jpg"
+        )
+      }
+    )
+
+    it.each([
+      ["search", { artists: "no list" }],
+      ["lookup", { relations: "no list" }],
+      ["wikidata", { error: { code: "x" } }],
+      [
+        "wikidata",
+        {
+          entities: {
+            Q44190: {
+              claims: { P18: [{ mainsnak: { datavalue: { value: 1 } } }] },
+            },
+          },
+        },
+      ],
+      ["commons", { query: { pages: { "1": { imageinfo: [{ url: 1 }] } } } }],
+    ] as const)("finds nothing in an odd %s response", async (step, body) => {
+      const { getArtistImageUrl } = await load()
+      route({ [step]: () => json(body) })
+      await expect(
+        settle(getArtistImageUrl("Radiohead"), 10_000)
+      ).resolves.toBeNull()
+    })
+
+    it("skips an odd relation and keeps the rest", async () => {
+      const { getArtistWebsiteUrl } = await load()
+      route({
+        lookup: () =>
+          json({
+            relations: [
+              { type: "official homepage" },
+              {
+                type: "official homepage",
+                url: { resource: "https://radiohead.com" },
+              },
+            ],
+          }),
+      })
+      await expect(
+        settle(getArtistWebsiteUrl("Radiohead"), 10_000)
+      ).resolves.toBe("https://radiohead.com")
+    })
+
     it("caches a permanent failure (non-network error status)", async () => {
       const { getArtistImageUrl } = await load()
       route({ lookup: () => new Response("", { status: 500 }) })
@@ -330,6 +499,26 @@ describe("musicbrainz enrichment", () => {
       fetchMock.mockClear()
       await expect(getArtistImageUrl("Other Band")).resolves.toBeNull()
       expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it("recovers from a single 503 without pausing other lookups", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      let searches = 0
+      route({
+        search: () =>
+          ++searches === 1 ? new Response("", { status: 503 }) : happy.search(),
+      })
+      const both = Promise.all([
+        getArtistImageUrl("Radiohead"),
+        getArtistWebsiteUrl("Other Band"),
+      ])
+
+      await expect(settle(both, 15_000)).resolves.toEqual([
+        "https://upload.wikimedia.org/thumb.jpg",
+        "https://radiohead.com",
+      ])
+      // Failed attempt, its retry, and the other band.
+      expect(searches).toBe(3)
     })
 
     it("gives up on a 503 once retries are exhausted and caches the miss", async () => {
@@ -475,6 +664,66 @@ describe("musicbrainz enrichment", () => {
         .mocked(console.warn)
         .mock.calls.filter(([m]) => String(m).includes("paused"))
       expect(paused).toHaveLength(1)
+    })
+  })
+
+  describe("remembered artist", () => {
+    const musicBrainzCalls = () =>
+      fetchMock.mock.calls.filter(([u]) =>
+        String(u).startsWith("https://musicbrainz.org/")
+      ).length
+
+    it("needs two MusicBrainz requests for image and website together", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      const both = Promise.all([
+        getArtistImageUrl("Radiohead"),
+        getArtistWebsiteUrl("radiohead "),
+      ])
+      await expect(settle(both)).resolves.toEqual([
+        "https://upload.wikimedia.org/thumb.jpg",
+        "https://radiohead.com",
+      ])
+      expect(musicBrainzCalls()).toBe(2)
+    })
+
+    it("remembers that there is no such artist", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      route({ search: () => json({ artists: [] }) })
+      await settle(getArtistImageUrl("Nobody"))
+      await settle(getArtistWebsiteUrl("Nobody"))
+      expect(musicBrainzCalls()).toBe(1)
+    })
+
+    it("looks the artist up again after 10 minutes", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      await settle(getArtistImageUrl("Radiohead"))
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      await settle(getArtistWebsiteUrl("Radiohead"))
+      expect(musicBrainzCalls()).toBe(4)
+    })
+
+    it("does not remember a failure", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      route({ lookup: () => new Response("", { status: 500 }) })
+      await settle(getArtistImageUrl("Radiohead"))
+      route()
+      await expect(settle(getArtistWebsiteUrl("Radiohead"))).resolves.toBe(
+        "https://radiohead.com"
+      )
+    })
+
+    it("forgets the oldest artist beyond 500", async () => {
+      const { getArtistImageUrl, getArtistWebsiteUrl } = await load()
+      // One request per artist, so 501 of them fit into the 10 minutes.
+      route({ search: () => json({ artists: [] }) })
+      for (let i = 0; i <= 500; i++) {
+        await settle(getArtistImageUrl(`Band ${i}`))
+      }
+      fetchMock.mockClear()
+      await settle(getArtistWebsiteUrl("Band 500"))
+      expect(musicBrainzCalls()).toBe(0)
+      await settle(getArtistWebsiteUrl("Band 0"))
+      expect(musicBrainzCalls()).toBe(1)
     })
   })
 })

@@ -12,6 +12,9 @@ const db = vi.hoisted(() => ({
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/auth", () => ({ auth: {}, getSession: vi.fn() }))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", () => ({ prisma: db }))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }))
 

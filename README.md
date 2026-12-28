@@ -22,7 +22,6 @@ Files in `docs/archive/` are old planning notes and do not describe the product.
 - **Yarn 4** (see `packageManager` in `package.json`; enable via [Corepack](https://nodejs.org/api/corepack.html) if needed)
 - **PostgreSQL** — connection string for Prisma (`DATABASE_URL`)
 - **Photon** reverse geocoding (no API key; please be fair with usage)
-- **Last.fm API** keys (optional; band enrichment when `ENABLE_LASTFM` is on)
 
 ### Installation
 
@@ -72,7 +71,6 @@ Open [http://localhost:3000](http://localhost:3000) to view the app.
 | `yarn db:reset`                                          | `prisma migrate reset`                                                                                   |
 | `yarn db:studio`                                         | Open Prisma Studio                                                                                       |
 | `yarn commitlint --edit <file>`                          | Validate a commit message file (the Husky `commit-msg` hook passes `.git/COMMIT_EDITMSG`)                |
-| `yarn tsx --env-file=.env scripts/prefetch-lastfm.ts`    | Optional: prefetch Last.fm JSON from band names in Postgres (requires `ENABLE_LASTFM`, `LASTFM_API_KEY`) |
 | `yarn tsx --env-file=.env scripts/prefetch-geocoding.ts` | Optional: prefetch Photon geocoding cache from concert coordinates in Postgres                           |
 
 ## Environment variables
@@ -81,17 +79,9 @@ Authoritative template: [.env.example](.env.example). Highlights:
 
 - **Database** — `DATABASE_URL` (use the pooled Prisma URL on Vercel when offered).
 - **Auth** — `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL`, and OAuth client IDs/secrets (e.g. GitHub; Google optional).
-- **Integrations (optional)** — Last.fm, Ticketmaster, Resend (email), PostHog, Sentry, GitHub feedback escalation tokens, `CRON_SECRET` for secured cron routes.
+- **Integrations (optional)** — Ticketmaster, Resend (email), PostHog, Sentry, GitHub feedback escalation tokens, `CRON_SECRET` for secured cron routes.
 
-Feature flags (`ENABLE_LASTFM`, `ENABLE_MAP_PAGE`, `ENABLE_STATISTICS_WIDGET`, etc.) are documented in `.env.example`.
-
-### Getting a Last.fm API key
-
-1. Visit [https://www.last.fm/api/account/create](https://www.last.fm/api/account/create)
-2. Create an API account
-3. Add the key (and optional secret) to `.env.local`
-
-Without a Last.fm key, or with Last.fm disabled via feature flags, the app uses cached fallbacks and built-in defaults.
+Feature flags (`ENABLE_MUSICBRAINZ`, `ENABLE_MAP_PAGE`, `ENABLE_STATISTICS_WIDGET`, etc.) are documented in `.env.example`.
 
 ## API endpoints
 
@@ -124,6 +114,6 @@ The project was migrated from Gatsby to Next.js (App Router). Older migration no
 - **Better Auth** — sessions and OAuth
 - **MapLibre GL** — maps
 - **SCSS modules** — styling
-- **Last.fm** — artist metadata (optional, feature-flagged)
+- **MusicBrainz**, **Wikidata** and **Wikimedia Commons** — band names, websites, genres and images (optional, feature-flagged, no API key)
 - **Photon** — reverse geocoding
 - **Sentry** / **PostHog** — error monitoring and analytics (optional, env-gated)

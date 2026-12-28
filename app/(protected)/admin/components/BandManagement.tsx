@@ -19,13 +19,13 @@ interface Band {
 type TabType =
   | "missing-images"
   | "enrichment-failed"
-  | "missing-lastfm"
+  | "missing-genres"
   | "orphaned"
 
 const TABS: { id: TabType; label: string }[] = [
   { id: "missing-images", label: "Missing Images" },
   { id: "enrichment-failed", label: "Enrichment Failed" },
-  { id: "missing-lastfm", label: "Missing Last.fm" },
+  { id: "missing-genres", label: "Missing genres" },
   { id: "orphaned", label: "Orphaned Bands" },
 ]
 
@@ -68,8 +68,8 @@ export default function BandManagement() {
         case "enrichment-failed":
           url = "/api/admin/bands/enrichment-failed"
           break
-        case "missing-lastfm":
-          url = "/api/admin/bands/missing-lastfm"
+        case "missing-genres":
+          url = "/api/admin/bands/missing-genres"
           break
         case "orphaned":
           url = "/api/bands/orphans"
@@ -346,8 +346,8 @@ export default function BandManagement() {
                       "No bands missing images"}
                     {activeTab === "enrichment-failed" &&
                       "No bands with failed enrichment"}
-                    {activeTab === "missing-lastfm" &&
-                      "No bands missing Last.fm data"}
+                    {activeTab === "missing-genres" &&
+                      "No bands missing genres"}
                     {activeTab === "orphaned" && "No orphaned bands found"}
                   </div>
                 ) : (

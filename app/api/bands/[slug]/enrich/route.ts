@@ -1,25 +1,18 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { auth } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
 import { headers } from "next/headers"
-import { prisma } from "@/lib/prisma"
+import { enrichBand, getBandBySlugLight } from "@/lib/bands"
 import { slugParamSchema } from "@/lib/validations/fields"
-import { getArtistInfo } from "@/utils/lastfm"
-import { getArtistImageUrl, getArtistWebsiteUrl } from "@/utils/musicbrainz"
-import { validateWebsiteUrl } from "@/utils/validation"
 import { enforceRateLimit } from "@/lib/rate-limit"
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  })
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   const limited = await enforceRateLimit(request, {
     group: "external-cost",
@@ -33,66 +26,28 @@ export async function GET(
   }
 
   try {
-    // Find the band
-    const band = await prisma.band.findUnique({
-      where: { slug },
-    })
-
+    const band = await getBandBySlugLight(slug)
     if (!band) {
       return NextResponse.json({ error: "Band not found" }, { status: 404 })
     }
 
-    // Fetch Last.fm data, MusicBrainz image, and website URL in parallel
-    const [lastfmData, musicbrainzImageUrl, musicbrainzWebsiteUrl] =
-      await Promise.all([
-        getArtistInfo(band.name),
-        getArtistImageUrl(band.name),
-        getArtistWebsiteUrl(band.name),
-      ])
-
-    if (!lastfmData && !musicbrainzImageUrl && !musicbrainzWebsiteUrl) {
-      await prisma.band.update({
-        where: { id: band.id },
-        data: { imageEnrichedAt: new Date() },
-      })
-      return NextResponse.json(
-        { message: "No enrichment data available" },
-        { status: 200 }
-      )
+    if (!(await enrichBand(band.id, band.name))) {
+      return NextResponse.json({ message: "No enrichment data available" })
     }
 
-    // Determine website URL: preserve existing (admin-set), else use MusicBrainz
-    const websiteUrl =
-      band.websiteUrl ||
-      (musicbrainzWebsiteUrl
-        ? validateWebsiteUrl(musicbrainzWebsiteUrl)
-        : undefined)
-
-    // Update band — MusicBrainz CC-licensed image takes priority
-    const updatedBand = await prisma.band.update({
-      where: { id: band.id },
-      data: {
-        lastfmUrl: lastfmData?.url || undefined,
-        genres: lastfmData?.genres || [],
-        bio: lastfmData?.bio || undefined,
-        imageUrl: musicbrainzImageUrl || band.imageUrl || undefined,
-        websiteUrl,
-        imageEnrichedAt: new Date(),
-      },
-    })
-
+    const updatedBand = await getBandBySlugLight(slug)
+    if (!updatedBand) {
+      return NextResponse.json({ error: "Band not found" }, { status: 404 })
+    }
+    const { id, name, url, imageUrl, websiteUrl, genres } = updatedBand
     return NextResponse.json({
-      id: updatedBand.id,
-      name: updatedBand.name,
+      id,
+      name,
       slug: updatedBand.slug,
-      url: `/band/${updatedBand.slug}/`,
-      imageUrl: updatedBand.imageUrl,
-      websiteUrl: updatedBand.websiteUrl,
-      lastfm: {
-        url: updatedBand.lastfmUrl,
-        genres: updatedBand.genres,
-        bio: updatedBand.bio,
-      },
+      url,
+      imageUrl,
+      websiteUrl,
+      genres,
     })
   } catch (error) {
     Sentry.captureException(error)

@@ -7,8 +7,8 @@
  * Usage:
  *   import { isFeatureEnabled, FEATURE_FLAGS } from '@/utils/featureFlags'
  *
- *   if (isFeatureEnabled(FEATURE_FLAGS.ENABLE_LASTFM)) {
- *     // Last.fm feature code
+ *   if (isFeatureEnabled(FEATURE_FLAGS.ENABLE_MAP_PAGE)) {
+ *     // map page code
  *   }
  */
 
@@ -45,7 +45,6 @@ export function isFeatureEnabled(
  * Feature flag definitions (for documentation and type safety)
  */
 export const FEATURE_FLAGS = {
-  ENABLE_LASTFM: "ENABLE_LASTFM",
   ENABLE_GEOCODING: "ENABLE_GEOCODING",
   ENABLE_MUSICBRAINZ: "ENABLE_MUSICBRAINZ",
   ENABLE_EXTERNAL_BAND_SUGGEST: "ENABLE_EXTERNAL_BAND_SUGGEST",

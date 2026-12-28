@@ -107,7 +107,7 @@ Rationale: horizontal scale and serverless execution break any hidden per-instan
 
 ### VI. Resilient External API Integration
 
-- Every outbound call to a third-party API (Last.fm, MusicBrainz, Photon geocoding, Setlist.fm,
+- Every outbound call to a third-party API (MusicBrainz, Wikidata, Photon geocoding, Setlist.fm,
   Groq, and others) MUST have a timeout, bounded retries with backoff for idempotent requests,
   and a defined fallback (cached value, empty result, or user-visible degraded state).
 - A third-party outage or slowdown MUST NOT break core flows (auth, viewing/creating concerts).
@@ -131,7 +131,7 @@ integration; isolating and bounding them protects users.
 - Auth, authorization, ownership checks, validation, and data-model invariants MUST have tests
   covering both the allowed and the denied path.
 - External APIs MUST be mocked in tests; tests MUST NOT call live third-party services.
-- Environment feature flags (`ENABLE_LASTFM`, `ENABLE_GEOCODING`, `ENABLE_MUSICBRAINZ`,
+- Environment feature flags (`ENABLE_GEOCODING`, `ENABLE_MUSICBRAINZ`,
   `ENABLE_EXTERNAL_BAND_SUGGEST`, `ENABLE_MAP_PAGE`, `ENABLE_CONCERT_AI_SEARCH`) MUST be respected
   in both UI and API logic and MUST NOT be bypassed.
 - Commits MUST follow Conventional Commits (enforced by CI; release-please derives releases).
@@ -185,4 +185,4 @@ justified in the plan's complexity tracking. Principles I and the Technical Cons
 security headers are non-negotiable and MUST NOT be waived through complexity tracking; changing
 them requires an amendment.
 
-**Version**: 1.1.0 | **Ratified**: 2026-09-24 | **Last Amended**: 2026-09-24
+**Version**: 1.1.1 | **Ratified**: 2026-09-24 | **Last Amended**: 2026-12-26

@@ -30,6 +30,9 @@ vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession: session, signOut: vi.fn() } },
   getSession: session,
 }))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", () => {
   const model = new Proxy({}, { get: () => work })
   return {
@@ -43,6 +46,8 @@ vi.mock("@/lib/bands", () => ({
   createBand: work,
   updateBand: work,
   enrichBandData: work,
+  enrichBand: work,
+  getBandBySlugLight: work,
 }))
 vi.mock("@/lib/bandSearchMerge", () => ({ searchBandsWithSuggestions: work }))
 vi.mock("@/lib/festivals", () => ({
@@ -60,10 +65,7 @@ vi.mock("@/lib/concerts/revalidate", () => ({
 vi.mock("@/utils/musicbrainz", () => ({
   searchMusicBrainzArtist: work,
   searchMusicBrainzEvent: work,
-  getArtistImageUrl: work,
-  getArtistWebsiteUrl: work,
 }))
-vi.mock("@/utils/lastfm", () => ({ getArtistInfo: work }))
 vi.mock("@/lib/paddle/gdpr", () => ({
   erasePaddleDataForUser: work,
   getSubscriptionExportData: work,

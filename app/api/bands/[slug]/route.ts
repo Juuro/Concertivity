@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { getSession } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
 import { headers } from "next/headers"
 import { updateBand } from "@/lib/bands"
 import { enforceRateLimit } from "@/lib/rate-limit"
@@ -12,11 +12,9 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
-  const session = await getSession(await headers())
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   // Only admins can edit band data
   if (session.user.role !== "admin") {

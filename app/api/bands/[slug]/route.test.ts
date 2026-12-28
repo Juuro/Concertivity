@@ -10,6 +10,9 @@ vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: vi.fn() }))
 vi.mock("@/lib/auth", () => ({ getSession: vi.fn() }))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/bands", () => ({ updateBand }))
 
 const put = (body: unknown, slug = "tool") =>

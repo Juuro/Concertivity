@@ -1,7 +1,6 @@
-import { prisma } from "../prisma"
+import { prisma, type BandRecord } from "../prisma"
 import {
   type Concert as PrismaConcert,
-  type Band as PrismaBand,
   type Festival as PrismaFestival,
   type ConcertBand,
   type UserConcert,
@@ -44,7 +43,7 @@ export function parseSupportingActIds(
 }
 
 export type ConcertWithRelations = PrismaConcert & {
-  bands: (ConcertBand & { band: PrismaBand })[]
+  bands: (ConcertBand & { band: BandRecord })[]
   festival: PrismaFestival | null
   attendees?: UserConcert[]
   _count?: { attendees: number }
@@ -56,7 +55,7 @@ export type ConcertWithAttendance = ConcertWithRelations & {
 }
 
 function bandToTransformed(
-  band: PrismaBand,
+  band: BandRecord,
   isHeadliner?: boolean
 ): TransformedBand {
   return {
@@ -66,13 +65,6 @@ function bandToTransformed(
     url: `/band/${band.slug}/`,
     imageUrl: band.imageUrl,
     websiteUrl: band.websiteUrl,
-    lastfm: band.lastfmUrl
-      ? {
-          url: band.lastfmUrl,
-          genres: band.genres,
-          bio: band.bio,
-        }
-      : null,
     isHeadliner,
   }
 }
@@ -96,7 +88,7 @@ function buildGeocodingFromConcert(
 function transformConcertSync(
   concert: ConcertWithAttendance,
   userAttendance: UserConcert | null | undefined,
-  prefetchedBands: Map<string, PrismaBand>
+  prefetchedBands: Map<string, BandRecord>
 ): TransformedConcert {
   const geocodingData = buildGeocodingFromConcert(concert)
 
@@ -104,8 +96,8 @@ function transformConcertSync(
 
   const coreBands = [...concert.bands].sort(
     (
-      a: ConcertBand & { band: PrismaBand },
-      b: ConcertBand & { band: PrismaBand }
+      a: ConcertBand & { band: BandRecord },
+      b: ConcertBand & { band: BandRecord }
     ) => a.sortOrder - b.sortOrder
   )
   const headlinerBandsTransformed = coreBands
@@ -124,7 +116,7 @@ function transformConcertSync(
           ...headlinerBandsTransformed,
           ...supportingActs
             .map((o) => prefetchedBands.get(o.bandId))
-            .filter((b): b is PrismaBand => b != null)
+            .filter((b): b is BandRecord => b != null)
             .map((b) => bandToTransformed(b, false)),
         ]
 
@@ -193,7 +185,7 @@ export async function transformConcertsBatch(
     }
   }
 
-  const prefetchedBands: Map<string, PrismaBand> =
+  const prefetchedBands: Map<string, BandRecord> =
     allBandIds.size > 0
       ? new Map(
           (
@@ -225,7 +217,7 @@ export async function transformConcert(
         )
       : null
   const bandIds = supportingActs?.map((o) => o.bandId) ?? []
-  const prefetchedBands: Map<string, PrismaBand> =
+  const prefetchedBands: Map<string, BandRecord> =
     bandIds.length > 0
       ? new Map(
           (

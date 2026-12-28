@@ -1,5 +1,5 @@
-import { prisma } from "../prisma"
-import type { Band as PrismaBand, ConcertBand } from "@/generated/prisma/client"
+import { prisma, type BandRecord } from "../prisma"
+import type { ConcertBand } from "@/generated/prisma/client"
 import type { TransformedConcert } from "./types"
 import {
   parseSupportingActIds,
@@ -176,15 +176,15 @@ export async function getConcertById(
  * Co-headliners come from ConcertBand (shared); support acts from UserConcert.supportingActIds (per-user).
  */
 export async function getEffectiveBandsForForm(
-  concert: { bands: (ConcertBand & { band: PrismaBand })[] },
+  concert: { bands: (ConcertBand & { band: BandRecord })[] },
   attendance: { supportingActIds?: unknown } | null
 ): Promise<
   { bandId: string; name: string; slug: string; isHeadliner: boolean }[]
 > {
   const sortedCore = [...concert.bands].sort(
     (
-      a: ConcertBand & { band: PrismaBand },
-      b: ConcertBand & { band: PrismaBand }
+      a: ConcertBand & { band: BandRecord },
+      b: ConcertBand & { band: BandRecord }
     ) => a.sortOrder - b.sortOrder
   )
   const headliners = sortedCore.filter((cb) => cb.isHeadliner)

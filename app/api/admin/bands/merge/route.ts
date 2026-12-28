@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { auth, getSession } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
 import { headers } from "next/headers"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
@@ -8,11 +8,9 @@ import { mergeBandsSchema } from "@/lib/validations/adminWrites"
 import { parseBody } from "@/lib/validations/request"
 
 export async function POST(request: NextRequest) {
-  const session = await getSession(await headers())
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   if (session.user.role !== "admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
@@ -40,9 +38,7 @@ export async function POST(request: NextRequest) {
           slug: true,
           imageUrl: true,
           websiteUrl: true,
-          lastfmUrl: true,
           genres: true,
-          bio: true,
           _count: { select: { concerts: true } },
         },
       }),
@@ -54,9 +50,7 @@ export async function POST(request: NextRequest) {
           slug: true,
           imageUrl: true,
           websiteUrl: true,
-          lastfmUrl: true,
           genres: true,
-          bio: true,
           _count: { select: { concerts: true } },
         },
       }),
@@ -147,14 +141,8 @@ export async function POST(request: NextRequest) {
       if (!targetBand.websiteUrl && sourceBand.websiteUrl) {
         updateData.websiteUrl = sourceBand.websiteUrl
       }
-      if (!targetBand.lastfmUrl && sourceBand.lastfmUrl) {
-        updateData.lastfmUrl = sourceBand.lastfmUrl
-      }
       if (targetBand.genres.length === 0 && sourceBand.genres.length > 0) {
         updateData.genres = sourceBand.genres
-      }
-      if (!targetBand.bio && sourceBand.bio) {
-        updateData.bio = sourceBand.bio
       }
 
       if (Object.keys(updateData).length > 0) {

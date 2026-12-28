@@ -4,7 +4,7 @@ import { redirect } from "next/navigation"
 import Header from "@/components/Header/header"
 import Footer from "@/components/Footer/Footer"
 import { getUserConcertCounts } from "@/lib/concerts/stats"
-import { checkUserBan } from "@/lib/ban"
+import { checkSessionBan, sessionActors } from "@/lib/session-ban"
 
 export default async function ProtectedLayout({
   children,
@@ -17,8 +17,8 @@ export default async function ProtectedLayout({
     redirect("/login")
   }
 
-  // Check if user is banned
-  const banStatus = await checkUserBan(session.user.id)
+  // Check if the user, or an admin acting as them, is banned
+  const banStatus = await checkSessionBan(sessionActors(session))
   if (banStatus.banned) {
     redirect("/banned")
   }

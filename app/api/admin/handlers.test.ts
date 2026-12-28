@@ -9,7 +9,7 @@ import { GET as duplicates } from "./bands/duplicates/route"
 import { GET as enrichmentFailed } from "./bands/enrichment-failed/route"
 import { POST as merge } from "./bands/merge/route"
 import { GET as missingImages } from "./bands/missing-images/route"
-import { GET as missingLastfm } from "./bands/missing-lastfm/route"
+import { GET as missingGenres } from "./bands/missing-genres/route"
 import { POST as geocode } from "./concerts/[id]/geocode/route"
 import { POST as bulkGeocode } from "./concerts/bulk-geocode/route"
 import { GET as missingCity } from "./concerts/missing-city/route"
@@ -20,6 +20,7 @@ import {
   DELETE as deleteFestivals,
   GET as orphanFestivals,
 } from "./festivals/orphans/route"
+import { GET as stats } from "./stats/route"
 import { DELETE as unban, POST as ban } from "./users/[id]/ban/route"
 import { POST as resend } from "./users/[id]/resend-verification/route"
 import { GET as users } from "./users/route"
@@ -62,6 +63,10 @@ vi.mock("next/server", async (original) => ({
 vi.mock("@/lib/auth", () => ({
   auth: { api: { sendVerificationEmail: mocks.fn("sendEmail") } },
   getSession: vi.fn(async () => ({ user: { id: "a1", role: "admin" } })),
+}))
+vi.mock("@/lib/ban", async (original) => ({
+  ...(await original<typeof import("@/lib/ban")>()),
+  checkUserBan: async () => ({ banned: false }),
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: mocks.db }))
 vi.mock("@/generated/prisma/client", () => ({
@@ -118,7 +123,7 @@ describe("lists", () => {
   }
 
   test.each([
-    ["missing Last.fm", missingLastfm],
+    ["missing genres", missingGenres],
     ["missing images", missingImages],
     ["failed enrichment", enrichmentFailed],
   ])("%s returns bands with their concert count", async (_name, handler) => {
@@ -191,7 +196,7 @@ describe("lists", () => {
   test.each([
     ["activity", activity, "adminActivity.findMany"],
     ["duplicates", duplicates, "band.findMany"],
-    ["missing Last.fm", missingLastfm, "band.findMany"],
+    ["missing genres", missingGenres, "band.findMany"],
     ["missing images", missingImages, "band.findMany"],
     ["failed enrichment", enrichmentFailed, "band.findMany"],
     ["missing city", missingCity, "concert.findMany"],
@@ -271,17 +276,13 @@ describe("band merge", () => {
   const full = {
     imageUrl: "i",
     websiteUrl: "w",
-    lastfmUrl: "l",
     genres: ["rock"],
-    bio: "b",
     _count: { concerts: 1 },
   }
   const empty = {
     imageUrl: null,
     websiteUrl: null,
-    lastfmUrl: null,
     genres: [],
-    bio: null,
     _count: { concerts: 0 },
   }
   const run = () => merge(post({ sourceId: "s", targetId: "t" }))
@@ -308,9 +309,7 @@ describe("band merge", () => {
     expect(fn("band.update").mock.calls[0][0].data).toEqual({
       imageUrl: "i",
       websiteUrl: "w",
-      lastfmUrl: "l",
       genres: ["rock"],
-      bio: "b",
     })
     expect(fn("band.delete")).toHaveBeenCalledWith({ where: { id: "s" } })
   })
@@ -336,6 +335,26 @@ describe("band merge", () => {
   test("answers 500 when the database fails", async () => {
     fn("band.findUnique").mockImplementation(down)
     expect((await run()).status).toBe(500)
+  })
+})
+
+describe("bands without genres", () => {
+  test("list and count agree on what counts as no genres", async () => {
+    fn("band.findMany").mockResolvedValue([])
+    fn("band.count").mockResolvedValue(3)
+
+    expect((await (await missingGenres(get())).json()).total).toBe(3)
+    // Null is not an empty list for the database, so both are needed.
+    const where = {
+      OR: [{ genres: { isEmpty: true } }, { genres: { equals: null } }],
+    }
+    expect(fn("band.findMany").mock.calls[0][0].where).toEqual(where)
+    expect(fn("band.count")).toHaveBeenCalledExactlyOnceWith({ where })
+
+    fn("band.count").mockClear()
+    const body = await (await stats()).json()
+    expect(body.bandsWithoutGenres).toBe(3)
+    expect(fn("band.count")).toHaveBeenCalledWith({ where })
   })
 })
 
@@ -452,13 +471,14 @@ describe("ban and unban", () => {
     expect((await ban(post({}), context("a1"))).status).toBe(400)
     fn("user.findUnique").mockImplementation(down)
     expect((await ban(post({}), context())).status).toBe(500)
-    expect(fn("user.update")).not.toHaveBeenCalled()
+    expect(fn("user.updateMany")).not.toHaveBeenCalled()
   })
 
   test("unbans a banned user", async () => {
     fn("user.findUnique").mockResolvedValue({ id: "r1", banned: true })
+    fn("user.updateMany").mockResolvedValue({ count: 1 })
     expect((await unban(post(), context())).status).toBe(200)
-    expect(fn("user.update").mock.calls[0][0].data.banned).toBe(false)
+    expect(fn("user.updateMany").mock.calls[0][0].data.banned).toBe(false)
   })
 
   test.each([

@@ -4,6 +4,7 @@ import { admin } from "better-auth/plugins/admin"
 import { prisma } from "./prisma"
 import { sendVerificationEmail, sendPasswordResetEmail } from "./email"
 import { checkUserBan } from "./ban"
+import { refuseBannedAdmin } from "./auth-ban-hook"
 import { userAdditionalFields } from "./auth-user-fields"
 import { betterAuthCustomRules } from "./rate-limit/authRules"
 
@@ -55,6 +56,9 @@ export const auth = betterAuth({
       enabled: true,
       maxAge: 5 * 60, // 5 minutes
     },
+  },
+  hooks: {
+    before: refuseBannedAdmin,
   },
   databaseHooks: {
     session: {

@@ -24,6 +24,7 @@
 - The banned cases for all user routes (T006 to T010, T029) are in one table test, `app/api/banned-callers.test.ts`, instead of one case per route file. Those for the band edit and orphan band routes (T022) are in `app/api/admin/auth.test.ts`.
 - The expired ban case (T010) is covered by the tests of `checkUserBan` and by the manual run.
 - The coverage limit applies to every file a test loads, so `UserManagement`, the concert migration route and the ban cleanup route got their own tests.
+- Added after review: a hook refuses banned callers on Better Auth's admin routes (`src/lib/auth-ban-hook.ts`), and a second migration deletes the sessions of users who were banned before this change.
 - T038: `CLAUDE.md` is updated. Open: the ADR status.
 - T039: lint, coverage, build and quickstart steps 1 to 5 are done. Open: steps 6 and 7, which need a Paddle sandbox subscription.
 

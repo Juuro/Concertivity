@@ -30,12 +30,13 @@ export async function checkUserBan(userId: string): Promise<BanStatus> {
   if (user.banExpires && new Date(user.banExpires) < new Date()) {
     // Auto-unban the user. The filter repeats the condition, so that a new ban
     // saved since the read above is not lifted.
-    await prisma.user.updateMany({
+    const { count } = await prisma.user.updateMany({
       where: { id: userId, banned: true, banExpires: { lt: new Date() } },
       data: { banned: false, banReason: null, banExpires: null },
     })
 
-    return { banned: false }
+    // Nothing lifted: the row has changed since the read, so look again.
+    return count > 0 ? { banned: false } : checkUserBan(userId)
   }
 
   return {
@@ -56,7 +57,8 @@ export function isBanActive(user: {
 
 /**
  * Bans a user, ends all their sessions and records the admin's action. Either
- * all of it applies or nothing.
+ * all of it applies or nothing. Returns false, and changes nothing, if another
+ * admin's ban was saved first.
  */
 export async function banUser({
   adminId,
@@ -68,12 +70,16 @@ export async function banUser({
   user: { id: string; name: string | null; email: string }
   reason: string | null
   expiresAt: Date | null
-}): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    await tx.user.update({
-      where: { id: user.id },
+}): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.user.updateMany({
+      where: {
+        id: user.id,
+        OR: [{ banned: false }, { banExpires: { lte: new Date() } }],
+      },
       data: { banned: true, banReason: reason, banExpires: expiresAt },
     })
+    if (count === 0) return false
 
     await tx.session.deleteMany({ where: { userId: user.id } })
 
@@ -90,5 +96,6 @@ export async function banUser({
         },
       },
     })
+    return true
   })
 }

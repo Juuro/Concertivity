@@ -74,6 +74,10 @@ const resumeAt = (effectiveAt: string) => ({
   nextBilledAt: null,
   scheduledChange: { action: "resume", effectiveAt },
 })
+const pause = (resumeAt: string | null) => ({
+  nextBilledAt: null,
+  scheduledChange: { action: "pause", effectiveAt: BEFORE, resumeAt },
+})
 
 describe("cancelSubscriptionForBan decision", () => {
   test.each([
@@ -86,6 +90,8 @@ describe("cancelSubscriptionForBan decision", () => {
       BAN_END,
     ],
     ["resumed after a temporary ban", resumeAt(AFTER), BAN_END],
+    ["set to pause without a resume", pause(null), BAN_END],
+    ["set to pause and resume after the ban", pause(AFTER), BAN_END],
   ])("leaves a subscription alone: %s", async (_label, values, banExpires) => {
     setRemote(values)
 
@@ -106,6 +112,8 @@ describe("cancelSubscriptionForBan decision", () => {
       BAN_END,
     ],
     ["unknown next charge", { nextBilledAt: null }, BAN_END],
+    ["set to pause, permanent ban", pause(null), null],
+    ["set to pause and resume during the ban", pause(BEFORE), BAN_END],
   ])("cancels at period end: %s", async (_label, values, banExpires) => {
     setRemote(values)
 

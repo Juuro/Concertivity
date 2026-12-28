@@ -42,6 +42,12 @@ function cancellationFor(
     const resumesAt = change?.action === "resume" ? change.effectiveAt : null
     return isWithinBan(resumesAt, banExpires) ? "immediately" : null
   }
+  if (change?.action === "pause") {
+    // The pause starts before the next charge, so only a resume can charge.
+    return isWithinBan(change.resumeAt, banExpires)
+      ? "next_billing_period"
+      : null
+  }
   return !remote.nextBilledAt || isWithinBan(remote.nextBilledAt, banExpires)
     ? "next_billing_period"
     : null

@@ -17,7 +17,8 @@ const future = new Date("2999-01-01T00:00:00.000Z")
 
 describe("checkUserBan", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
+    mocks.updateMany.mockResolvedValue({ count: 1 })
   })
 
   it("reports a user without a ban as not banned", async () => {
@@ -51,6 +52,18 @@ describe("checkUserBan", () => {
       where: { id: "u1", banned: true, banExpires: { lt: expect.any(Date) } },
       data: { banned: false, banReason: null, banExpires: null },
     })
+  })
+
+  it.each([
+    ["reports a new ban saved in the meantime", true],
+    ["accepts that another request lifted the ban", false],
+  ])("%s", async (_label, banned) => {
+    mocks.findUnique
+      .mockResolvedValueOnce({ banned: true, banExpires: past })
+      .mockResolvedValueOnce({ banned, banExpires: null })
+    mocks.updateMany.mockResolvedValue({ count: 0 })
+
+    expect((await checkUserBan("u1")).banned).toBe(banned)
   })
 
   it("never lifts a permanent ban", async () => {

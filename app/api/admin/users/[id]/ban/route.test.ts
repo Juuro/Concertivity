@@ -7,7 +7,7 @@ import { cancelSubscriptionForBan } from "@/lib/paddle/ban"
 import { DELETE, POST } from "./route"
 
 const db = vi.hoisted(() => ({
-  user: { findUnique: vi.fn(), update: vi.fn() },
+  user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   session: { deleteMany: vi.fn() },
   adminActivity: { create: vi.fn() },
   $transaction: vi.fn(),
@@ -37,7 +37,7 @@ const ban = (body?: unknown, id?: string) =>
     }),
     context(id)
   )
-const banData = () => db.user.update.mock.calls[0][0].data
+const banData = () => db.user.updateMany.mock.calls[0][0].data
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -47,6 +47,7 @@ beforeEach(() => {
     paddleSubscriptionId: null,
   })
   db.user.findUnique.mockResolvedValue({ id: "u2", banned: false })
+  db.user.updateMany.mockResolvedValue({ count: 1 })
   db.$transaction.mockImplementation(async (run: (tx: typeof db) => unknown) =>
     run(db)
   )
@@ -62,7 +63,7 @@ describe("POST /api/admin/users/[id]/ban input", () => {
     ["numeric expiry", { expiresAt: 4102444800000 }],
   ])("refuses %s and bans nobody", async (_label, body) => {
     expect((await ban(body)).status).toBe(400)
-    expect(db.user.update).not.toHaveBeenCalled()
+    expect(db.user.updateMany).not.toHaveBeenCalled()
     expect(db.adminActivity.create).not.toHaveBeenCalled()
   })
 
@@ -115,7 +116,7 @@ describe("POST /api/admin/users/[id]/ban sessions", () => {
   test("ends all sessions of the user, and only theirs, with the ban", async () => {
     // Only the transaction client can write, so a write outside it would fail.
     const tx = {
-      user: { update: vi.fn() },
+      user: { updateMany: vi.fn(async () => ({ count: 1 })) },
       session: { deleteMany: vi.fn() },
       adminActivity: { create: vi.fn() },
     }
@@ -126,14 +127,14 @@ describe("POST /api/admin/users/[id]/ban sessions", () => {
     expect(tx.session.deleteMany).toHaveBeenCalledExactlyOnceWith({
       where: { userId: "u2" },
     })
-    expect(tx.user.update).toHaveBeenCalledOnce()
+    expect(tx.user.updateMany).toHaveBeenCalledOnce()
     expect(tx.adminActivity.create).toHaveBeenCalledOnce()
-    expect(db.user.update).not.toHaveBeenCalled()
+    expect(db.user.updateMany).not.toHaveBeenCalled()
     expect(db.session.deleteMany).not.toHaveBeenCalled()
   })
 
   test.each([
-    ["the ban", () => db.user.update],
+    ["the ban", () => db.user.updateMany],
     ["ending the sessions", () => db.session.deleteMany],
     ["the activity record", () => db.adminActivity.create],
   ])("fails as a whole when %s fails", async (_label, step) => {
@@ -183,6 +184,19 @@ describe("POST /api/admin/users/[id]/ban sessions", () => {
     expect(cancelSubscription).not.toHaveBeenCalled()
   })
 
+  test("keeps a ban that another admin saved in the meantime", async () => {
+    db.user.updateMany.mockResolvedValue({ count: 0 })
+
+    expect((await ban({})).status).toBe(400)
+    expect(db.user.updateMany.mock.calls[0][0].where).toEqual({
+      id: "u2",
+      OR: [{ banned: false }, { banExpires: { lte: expect.any(Date) } }],
+    })
+    expect(db.session.deleteMany).not.toHaveBeenCalled()
+    expect(db.adminActivity.create).not.toHaveBeenCalled()
+    expect(cancelSubscription).not.toHaveBeenCalled()
+  })
+
   test("bans again when the earlier ban has expired", async () => {
     db.user.findUnique.mockResolvedValue({
       id: "u2",
@@ -198,8 +212,9 @@ describe("POST /api/admin/users/[id]/ban subscription", () => {
   test("cancels after the ban is saved and reports the outcome", async () => {
     let saved = false
     db.$transaction.mockImplementation(async (run) => {
-      await run(db)
+      const result = await run(db)
       saved = true
+      return result
     })
     cancelSubscription.mockImplementation(async () => {
       expect(saved).toBe(true)

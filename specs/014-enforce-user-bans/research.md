@@ -46,7 +46,8 @@
   2. Reads the subscription at Paddle. Already cancelled: done.
   3. Past due: cancels with `immediately`, even if a cancellation is already scheduled. Any other status with a scheduled cancellation: done.
   4. Paused: a temporary ban is done unless `scheduledChange` is a `resume` with `effectiveAt` before or at the ban's end. Otherwise cancels with `immediately`.
-  5. Active or trialing: a temporary ban with `nextBilledAt` after the ban ends is done. Otherwise, also if `nextBilledAt` is missing, cancels with `next_billing_period`.
+  5. Active or trialing with a scheduled pause: a temporary ban is done unless `resumeAt` is before or at the ban's end, because nothing is charged while it is paused. Otherwise cancels with `next_billing_period`.
+  6. Any other active or trialing one: a temporary ban with `nextBilledAt` after the ban ends is done. Otherwise, also if `nextBilledAt` is missing, cancels with `next_billing_period`.
 - **Rationale**: Paddle's own data decides, because the local copy can be out of date. Paddle's docs say that paused subscriptions can only be cancelled immediately, that Paddle keeps retrying the payment of a past-due one until its period ends, and that a second cancellation at period end is refused. An immediate cancellation of a past-due subscription takes away no paid time.
 - **Alternatives**: `cancelAtPaddleOrConfirm()` (always cancels immediately, takes away time already paid for); deciding from local dates (could be stale).
 

@@ -76,19 +76,20 @@ export async function POST(
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
-    if (isBanActive(user)) {
+    const saved =
+      !isBanActive(user) &&
+      (await banUser({
+        adminId: session.user.id,
+        user,
+        reason,
+        expiresAt: banExpires,
+      }))
+    if (!saved) {
       return NextResponse.json(
         { error: "User is already banned" },
         { status: 400 }
       )
     }
-
-    await banUser({
-      adminId: session.user.id,
-      user,
-      reason,
-      expiresAt: banExpires,
-    })
 
     // After the commit: a Paddle outage must not stop or undo the ban.
     const cancellation = await cancelSubscriptionForBan(user.id, banExpires)

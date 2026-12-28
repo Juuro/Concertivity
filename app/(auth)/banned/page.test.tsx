@@ -31,6 +31,20 @@ describe("/banned", () => {
     expect(page.props).toEqual({ reason: "spam", expiresAt: null })
   })
 
+  test("shows a banned admin their own ban while they act as a user", async () => {
+    vi.mocked(getSession).mockResolvedValue({
+      user: { id: "u1" },
+      session: { impersonatedBy: "admin1" },
+    } as never)
+    vi.mocked(checkUserBan).mockImplementation(async (id) =>
+      id === "admin1" ? { banned: true, reason: "abuse" } : { banned: false }
+    )
+
+    const page = await BannedPage()
+
+    expect(page.props).toEqual({ reason: "abuse", expiresAt: null })
+  })
+
   test("sends everyone else away", async () => {
     vi.mocked(checkUserBan).mockResolvedValue({ banned: false })
     await expect(BannedPage()).rejects.toThrow("redirect:/")

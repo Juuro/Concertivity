@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextResponse } from "next/server"
 import { getSession, type Session } from "@/lib/auth"
-import { checkUserBan } from "@/lib/ban"
+import { checkSessionBan, sessionActors } from "@/lib/session-ban"
 
 export type SessionResult<S> =
   | { ok: true; session: S }
@@ -24,18 +24,9 @@ export async function readActiveSession(
   const session = await getSession(headers)
   if (!session?.user) return { ok: true, session: null }
 
-  // In an impersonated session the admin acts, so their ban counts too.
-  const { impersonatedBy } = (session.session ?? {}) as {
-    impersonatedBy?: string | null
-  }
-  const actorIds = [
-    session.user.id,
-    ...(impersonatedBy ? [impersonatedBy] : []),
-  ]
-
   try {
-    const bans = await Promise.all(actorIds.map((id) => checkUserBan(id)))
-    if (bans.some((ban) => ban.banned)) {
+    const ban = await checkSessionBan(sessionActors(session))
+    if (ban.banned) {
       return refuse(403, "Your account has been suspended")
     }
   } catch (error) {

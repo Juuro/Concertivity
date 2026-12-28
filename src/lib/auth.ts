@@ -1,10 +1,9 @@
-import { betterAuth, APIError } from "better-auth"
+import { betterAuth } from "better-auth"
 import { prismaAdapter } from "better-auth/adapters/prisma"
 import { admin } from "better-auth/plugins/admin"
 import { prisma } from "./prisma"
 import { sendVerificationEmail, sendPasswordResetEmail } from "./email"
-import { checkUserBan } from "./ban"
-import { refuseBannedAdmin } from "@/lib/auth-ban-hook"
+import { refuseBannedCaller, refuseBannedSession } from "@/lib/auth-ban-hook"
 import { userAdditionalFields } from "./auth-user-fields"
 import { betterAuthCustomRules } from "./rate-limit/authRules"
 
@@ -58,20 +57,12 @@ export const auth = betterAuth({
     },
   },
   hooks: {
-    before: refuseBannedAdmin,
+    before: refuseBannedCaller,
   },
   databaseHooks: {
     session: {
       create: {
-        before: async (session) => {
-          const banStatus = await checkUserBan(session.userId)
-          if (banStatus.banned) {
-            throw new APIError("FORBIDDEN", {
-              message: "Your account has been suspended",
-            })
-          }
-          // Return void to proceed with session creation
-        },
+        before: (session) => refuseBannedSession(session),
       },
     },
   },

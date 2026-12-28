@@ -73,6 +73,6 @@
 - **Rationale**: SC-002, and one forgotten route reopens the hole.
 
 ## Known limits
-- Better Auth's own routes accept a cached session for up to 5 minutes after a ban. Accepted in the issue.
+- Better Auth's own routes accept a cached session for up to 5 minutes after a ban. Accepted in the issue. Its admin routes, `/update-user` and `/update-session` do not (`src/lib/auth-ban-hook.ts`).
 - A checkout opened before the ban can still be paid at Paddle afterwards. The resulting subscription is not cancelled by this feature.
 - A ban placed through Better Auth's own admin endpoint ends sessions but does not cancel a subscription. The app does not use that endpoint.

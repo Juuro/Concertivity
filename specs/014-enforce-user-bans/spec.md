@@ -137,7 +137,7 @@ Anyone can send feedback without signing in. This keeps working, but a caller re
 - **FR-008**: An expired ban MUST count as lifted, using the same rule as sign-in and the signed-in pages.
 - **FR-009**: If the ban status cannot be read, the request MUST fail with a server error and change nothing.
 - **FR-010**: Callers without a session MUST get the same answers as before (401 where sign-in is required). Anonymous feedback MUST keep working.
-- **FR-011**: These routes are exempt: the sign-in system's own routes, the payment provider's notifications, scheduled jobs and the development-only sign-in. The sign-in system's admin routes are not exempt, because a banned admin could lift their own ban there.
+- **FR-011**: These routes are exempt: the sign-in system's own routes, the payment provider's notifications, scheduled jobs and the development-only sign-in. The sign-in system's admin routes are not exempt, because a banned admin could lift their own ban there. Its routes that renew a remembered sign-in are not exempt either, because a banned user could stay signed in through them.
 - **FR-012**: All routes in scope MUST apply one shared rule, so that the decision cannot differ between routes.
 - **FR-013**: The page that tells banned users about their ban MUST keep recognising a banned user whose sign-in is still accepted.
 
@@ -174,7 +174,7 @@ Anyone can send feedback without signing in. This keeps working, but a caller re
 - **AI concert search is covered although it saves nothing**: Each call costs money and sends the user's text to a third party. Other searches that call an external service only read and are not covered.
 - **Subscription cancellation extends the brief**: Issue #383 does not mention billing. It was added during clarification.
 - **Account deletion stays blocked for banned users**: This is a deliberate maintainer decision from the brief. Support handles export and deletion requests.
-- **The sign-in system's own routes**, except its admin routes, can still accept a remembered sign-in for up to 5 minutes after a ban. The brief accepts this.
+- **The sign-in system's own routes**, except those named in FR-011, can still accept a remembered sign-in for up to 5 minutes after a ban. The brief accepts this.
 - **Sessions of users banned before this change are removed**: The brief left this out. The maintainer added it during review, because a banned admin with an old session could lift their own ban.
 - **Out of scope**:
   - changes to the "banned" page, which can no longer be reached once the remembered sign-in runs out

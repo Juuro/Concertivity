@@ -9,7 +9,7 @@ A ban was enforced only when a session was created and in the layout for signed-
 
 ## Decision
 
-Every API route that changes data for a signed-in caller gets its session from `requireActiveSession()` in `src/lib/active-session.ts`, or from `readActiveSession()` if anonymous callers are allowed. The helper reads the current ban status from the database and answers 403 for an active ban. If the status cannot be read, the request fails. A guard test over `app/api` enforces this. Better Auth's own routes, the Paddle webhook, cron jobs and the development login are exempt. Better Auth's admin routes are the exception: a hook (`src/lib/auth-ban-hook.ts`) refuses banned callers there, because a banned admin could otherwise lift their own ban. Read-only routes are not checked, except where the spec of a feature says so.
+Every API route that changes data for a signed-in caller gets its session from `requireActiveSession()` in `src/lib/active-session.ts`, or from `readActiveSession()` if anonymous callers are allowed. The helper reads the current ban status from the database and answers 403 for an active ban. If the status cannot be read, the request fails. A guard test over `app/api` enforces this. Better Auth's own routes, the Paddle webhook, cron jobs and the development login are exempt. Two kinds of Better Auth routes are not exempt: a hook (`src/lib/auth-ban-hook.ts`) refuses banned callers on its admin routes, because a banned admin could otherwise lift their own ban, and on `/update-user` and `/update-session`, because these renew the cached session. Read-only routes are not checked, except where the spec of a feature says so.
 
 ## Consequences
 

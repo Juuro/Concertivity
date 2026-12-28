@@ -93,7 +93,7 @@ interface Case {
   call: () => Promise<Response>
 }
 
-const concert = { venue: "v", latitude: 1, longitude: 1 }
+const concert = { date: "2026-06-01", venue: "v", latitude: 1, longitude: 1 }
 
 const CASES: Case[] = [
   {

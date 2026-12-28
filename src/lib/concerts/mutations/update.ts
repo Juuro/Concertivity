@@ -147,25 +147,27 @@ async function forkConcertForUser(
       },
     })
 
-    if (!existingAttendance) {
-      // Migrate attendance to matching concert (preserve user's supportingActIds)
-      const userAttendance = result.attendees![0]
-      await prisma.userConcert.create({
-        data: {
-          userId,
-          concertId: matchingConcert.id,
-          cost: userAttendance.cost,
-          notes: userAttendance.notes,
-          supportingActIds: userAttendance.supportingActIds ?? [],
-        },
-      })
-    }
+    await prisma.$transaction(async (tx) => {
+      if (!existingAttendance) {
+        // Migrate attendance to matching concert (preserve user's supportingActIds)
+        const userAttendance = result.attendees![0]
+        await tx.userConcert.create({
+          data: {
+            userId,
+            concertId: matchingConcert.id,
+            cost: userAttendance.cost,
+            notes: userAttendance.notes,
+            supportingActIds: userAttendance.supportingActIds ?? [],
+          },
+        })
+      }
 
-    // Remove from newly created concert and delete it
-    await prisma.userConcert.delete({
-      where: { id: result.attendees![0].id },
+      // Remove from newly created concert and delete it
+      await tx.userConcert.delete({
+        where: { id: result.attendees![0].id },
+      })
+      await tx.concert.delete({ where: { id: result.id } })
     })
-    await prisma.concert.delete({ where: { id: result.id } })
 
     // Return the matching concert
     const finalConcert = await prisma.concert.findUnique({
@@ -256,46 +258,17 @@ export async function updateConcert(
     (input.venue !== undefined && input.venue !== existing.venue) ||
     headlinerChanged
 
-  // Fork if multiple attendees AND fork-triggering fields changed
-  if (existing._count.attendees > 1 && forkTriggerFieldsChanged) {
-    return await forkConcertForUser(existing, userId, input, {
+  const forkForUser = () =>
+    forkConcertForUser(existing, userId, input, {
       cost: attendance.cost,
       notes: attendance.notes,
       supportingActIds: attendance.supportingActIds,
     })
-  }
+  let attendeeCount = existing._count.attendees
 
-  // Same co-headliner set but different order → rewrite shared ConcertBand.sortOrder (no fork).
-  // Wrap in transaction to keep the reorder atomic.
-  if (input.bandIds && headlinerOrderChanged) {
-    const newHeadliners = input.bandIds.filter((b) => b.isHeadliner)
-    const newSupportingActs: SupportingActItem[] = input.bandIds
-      .filter((b) => !b.isHeadliner)
-      .map((b, index) => ({ bandId: b.bandId, sortOrder: index }))
-
-    await prisma.$transaction(async (tx) => {
-      await tx.userConcert.update({
-        where: { id: attendance.id },
-        data: { supportingActIds: newSupportingActs },
-      })
-
-      await tx.concertBand.deleteMany({
-        where: { concertId: id },
-      })
-
-      if (newHeadliners.length > 0) {
-        await tx.concertBand.createMany({
-          data: newHeadliners.map((b, index) => ({
-            concertId: id,
-            bandId: b.bandId,
-            isHeadliner: true,
-            sortOrder: index,
-          })),
-        })
-      }
-    })
-
-    input = { ...input, bandIds: undefined }
+  // Fork if multiple attendees AND fork-triggering fields changed
+  if (attendeeCount > 1 && forkTriggerFieldsChanged) {
+    return await forkForUser()
   }
 
   // Support-act-only edit: same headliner, no core field change → update only UserConcert.supportingActIds
@@ -346,62 +319,6 @@ export async function updateConcert(
     return await transformConcert(concert, updatedAttendance ?? attendance)
   }
 
-  // Hard guard: for multi-attendee concerts, band changes must always be per-user.
-  // This prevents core ConcertBand corruption if noCoreFieldChanged comparison fails
-  // (e.g. floating-point precision, date representation, null vs empty-string).
-  if (existing._count.attendees > 1 && input.bandIds && !headlinerChanged) {
-    const supportActOverrides: SupportingActItem[] = input.bandIds
-      .filter((b) => !b.isHeadliner)
-      .map((b, index) => ({ bandId: b.bandId, sortOrder: index }))
-
-    await prisma.userConcert.update({
-      where: { id: attendance.id },
-      data: { supportingActIds: supportActOverrides },
-    })
-    input = { ...input, bandIds: undefined }
-  }
-
-  // Update user-specific attendance data (only if not forking)
-  if (input.cost !== undefined || input.notes !== undefined) {
-    await prisma.userConcert.update({
-      where: { id: attendance.id },
-      data: {
-        ...(input.cost !== undefined && { cost: input.cost }),
-        ...(input.notes !== undefined && { notes: input.notes }),
-      },
-    })
-  }
-
-  // If updating bands (single-attendee concert), all co-headliners go in ConcertBand
-  if (input.bandIds) {
-    const newHeadliners = input.bandIds.filter((b) => b.isHeadliner)
-    const newSupportingActs: SupportingActItem[] = input.bandIds
-      .filter((b) => !b.isHeadliner)
-      .map((b, index) => ({ bandId: b.bandId, sortOrder: index }))
-
-    await prisma.userConcert.update({
-      where: { id: attendance.id },
-      data: { supportingActIds: newSupportingActs },
-    })
-
-    await prisma.concertBand.deleteMany({
-      where: { concertId: id },
-    })
-    if (newHeadliners.length > 0) {
-      await prisma.concertBand.createMany({
-        data: newHeadliners.map((b, index) => ({
-          concertId: id,
-          bandId: b.bandId,
-          isHeadliner: true,
-          sortOrder: index,
-        })),
-      })
-    }
-
-    // Remove bandIds from input so it doesn't get processed again below
-    input = { ...input, bandIds: undefined }
-  }
-
   // Update shared concert data (any attendee can edit - only when not forking)
   const hasSharedUpdates =
     input.date !== undefined ||
@@ -411,33 +328,128 @@ export async function updateConcert(
     input.isFestival !== undefined ||
     input.festivalId !== undefined
 
-  if (hasSharedUpdates) {
-    let normalizedCity: string | null | undefined = undefined
-    if (input.latitude !== undefined || input.longitude !== undefined) {
-      const geocodingData = await getGeocodingData(
-        input.latitude ?? existing.latitude,
-        input.longitude ?? existing.longitude
-      )
-      normalizedCity =
-        geocodingData?._normalized_city && !geocodingData._is_coordinates
-          ? geocodingData._normalized_city
-          : null
+  // Resolve geocoding before opening the transaction so no external I/O runs inside it.
+  let normalizedCity: string | null | undefined = undefined
+  if (
+    hasSharedUpdates &&
+    (input.latitude !== undefined || input.longitude !== undefined)
+  ) {
+    const geocodingData = await getGeocodingData(
+      input.latitude ?? existing.latitude,
+      input.longitude ?? existing.longitude
+    )
+    normalizedCity =
+      geocodingData?._normalized_city && !geocodingData._is_coordinates
+        ? geocodingData._normalized_city
+        : null
+
+    // Geocoding can take a while. If somebody joined meanwhile, the concert is
+    // shared now and must be forked instead of changed for them too.
+    if (attendeeCount <= 1) {
+      attendeeCount = await prisma.userConcert.count({
+        where: { concertId: id },
+      })
+      if (attendeeCount > 1 && forkTriggerFieldsChanged) {
+        return await forkForUser()
+      }
+    }
+  }
+
+  const isMultiAttendee = attendeeCount > 1
+  const replacesBands =
+    input.bandIds !== undefined && (headlinerOrderChanged || !isMultiAttendee)
+  // Hard guard: for multi-attendee concerts, non-headliner band changes must always be per-user.
+  // This prevents core ConcertBand corruption if noCoreFieldChanged comparison fails
+  // (e.g. floating-point precision, date representation, null vs empty-string).
+  const updatesMultiAttendeeSupport =
+    input.bandIds !== undefined &&
+    !headlinerOrderChanged &&
+    isMultiAttendee &&
+    !headlinerChanged
+  const updatesAttendanceFields =
+    input.cost !== undefined || input.notes !== undefined
+
+  const writeStepCount =
+    (replacesBands ? 2 : 0) +
+    (updatesMultiAttendeeSupport ? 1 : 0) +
+    (updatesAttendanceFields ? 1 : 0) +
+    (hasSharedUpdates ? 1 : 0)
+
+  const applyWrites = async (
+    tx: Pick<typeof prisma, "userConcert" | "concertBand" | "concert">
+  ) => {
+    if (replacesBands && input.bandIds) {
+      const newHeadliners = input.bandIds.filter((b) => b.isHeadliner)
+      const newSupportingActs: SupportingActItem[] = input.bandIds
+        .filter((b) => !b.isHeadliner)
+        .map((b, index) => ({ bandId: b.bandId, sortOrder: index }))
+
+      await tx.userConcert.update({
+        where: { id: attendance.id },
+        data: { supportingActIds: newSupportingActs },
+      })
+
+      await tx.concertBand.deleteMany({
+        where: { concertId: id },
+      })
+
+      if (newHeadliners.length > 0) {
+        await tx.concertBand.createMany({
+          data: newHeadliners.map((b, index) => ({
+            concertId: id,
+            bandId: b.bandId,
+            isHeadliner: true,
+            sortOrder: index,
+          })),
+        })
+      }
+    } else if (updatesMultiAttendeeSupport && input.bandIds) {
+      const supportActOverrides: SupportingActItem[] = input.bandIds
+        .filter((b) => !b.isHeadliner)
+        .map((b, index) => ({ bandId: b.bandId, sortOrder: index }))
+
+      await tx.userConcert.update({
+        where: { id: attendance.id },
+        data: { supportingActIds: supportActOverrides },
+      })
     }
 
-    await prisma.concert.update({
-      where: { id },
-      data: {
-        date: input.date,
-        latitude: input.latitude,
-        longitude: input.longitude,
-        venue: input.venue,
-        normalizedCity,
-        isFestival: input.isFestival,
-        festivalId: input.festivalId,
-        updatedById: userId,
-      },
-    })
+    if (updatesAttendanceFields) {
+      await tx.userConcert.update({
+        where: { id: attendance.id },
+        data: {
+          ...(input.cost !== undefined && { cost: input.cost }),
+          ...(input.notes !== undefined && { notes: input.notes }),
+        },
+      })
+    }
 
+    if (hasSharedUpdates) {
+      await tx.concert.update({
+        where: { id },
+        data: {
+          date: input.date,
+          latitude: input.latitude,
+          longitude: input.longitude,
+          venue: input.venue,
+          normalizedCity,
+          isFestival: input.isFestival,
+          festivalId: input.festivalId,
+          updatedById: userId,
+        },
+      })
+    }
+  }
+
+  if (writeStepCount > 1) {
+    await prisma.$transaction(async (tx) => {
+      await applyWrites(tx)
+    })
+  } else if (writeStepCount === 1) {
+    await applyWrites(prisma)
+  }
+
+  if (hasSharedUpdates) {
     // Check if the updated concert now matches a different existing concert
     const updatedConcert = await prisma.concert.findUnique({
       where: { id },
@@ -480,33 +492,35 @@ export async function updateConcert(
             },
           })
 
-          if (!existingAttendance && currentAttendance) {
-            // Migrate attendance to matching concert (preserve cost/notes/supportingActIds)
-            await prisma.userConcert.create({
-              data: {
-                userId,
-                concertId: matchingConcert.id,
-                cost: currentAttendance.cost,
-                notes: currentAttendance.notes,
-                supportingActIds:
-                  currentAttendance.supportingActIds ?? undefined,
-              },
+          await prisma.$transaction(async (tx) => {
+            if (!existingAttendance && currentAttendance) {
+              // Migrate attendance to matching concert (preserve cost/notes/supportingActIds)
+              await tx.userConcert.create({
+                data: {
+                  userId,
+                  concertId: matchingConcert.id,
+                  cost: currentAttendance.cost,
+                  notes: currentAttendance.notes,
+                  supportingActIds:
+                    currentAttendance.supportingActIds ?? undefined,
+                },
+              })
+            }
+
+            // Remove old attendance link
+            await tx.userConcert.delete({
+              where: { id: attendance.id },
             })
-          }
 
-          // Remove old attendance link
-          await prisma.userConcert.delete({
-            where: { id: attendance.id },
+            // Delete orphaned concert if no other attendees
+            const remainingAttendees = await tx.userConcert.count({
+              where: { concertId: id },
+            })
+
+            if (remainingAttendees === 0) {
+              await tx.concert.delete({ where: { id } })
+            }
           })
-
-          // Delete orphaned concert if no other attendees
-          const remainingAttendees = await prisma.userConcert.count({
-            where: { concertId: id },
-          })
-
-          if (remainingAttendees === 0) {
-            await prisma.concert.delete({ where: { id } })
-          }
 
           // Return the matching concert instead
           const finalConcert = await prisma.concert.findUnique({

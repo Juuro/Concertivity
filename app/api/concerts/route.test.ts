@@ -25,7 +25,11 @@ vi.mock("@/lib/ban", async (original) => ({
   checkUserBan: async () => ({ banned: false }),
 }))
 vi.mock("@/lib/prisma", () => ({
-  prisma: { user: { findUnique: vi.fn() } },
+  prisma: {
+    user: { findUnique: vi.fn() },
+    band: { findMany: vi.fn() },
+    festival: { findUnique: vi.fn() },
+  },
 }))
 vi.mock("@/lib/concerts/pagination", () => ({
   getConcertsPaginated: vi.fn(),
@@ -39,6 +43,12 @@ vi.mock("@/lib/festivals", () => ({ getOrCreateFestival: vi.fn() }))
 const findUnique = vi.mocked(prisma.user.findUnique) as unknown as ReturnType<
   typeof vi.fn
 >
+const findManyBands = vi.mocked(prisma.band.findMany) as unknown as ReturnType<
+  typeof vi.fn
+>
+const findUniqueFestival = vi.mocked(
+  prisma.festival.findUnique
+) as unknown as ReturnType<typeof vi.fn>
 const paginated = vi.mocked(getConcertsPaginated)
 const helperGetSession = vi.mocked(getSession)
 const create = vi.mocked(createConcert)
@@ -425,6 +435,13 @@ describe("POST /api/concerts", () => {
   beforeEach(() => {
     helperGetSession.mockResolvedValue(sessionFor("alice-id"))
     create.mockResolvedValue({ id: "new-concert" } as never)
+    findManyBands.mockImplementation(
+      async ({ where }: { where: { id: { in: string[] } } }) =>
+        where.id.in.map((id) => ({ id }))
+    )
+    findUniqueFestival.mockImplementation(
+      async ({ where }: { where: { id: string } }) => ({ id: where.id })
+    )
   })
 
   it("returns 401 without a session", async () => {
@@ -436,15 +453,106 @@ describe("POST /api/concerts", () => {
     expect(create).not.toHaveBeenCalled()
   })
 
-  it.each(["venue", "latitude", "longitude"])(
+  it.each(["date", "venue", "latitude", "longitude"])(
     "returns 400 when %s is missing",
     async (field) => {
       const res = await post({ ...validBody, [field]: undefined })
 
       expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: expect.any(String) })
       expect(create).not.toHaveBeenCalled()
+      expect(revalidate).not.toHaveBeenCalled()
     }
   )
+
+  it("accepts 0 coordinates and 0 cost", async () => {
+    const res = await post({
+      ...validBody,
+      latitude: 0,
+      longitude: 0,
+      cost: 0,
+    })
+
+    expect(res.status).toBe(201)
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        latitude: 0,
+        longitude: 0,
+        cost: 0,
+      })
+    )
+  })
+
+  it.each([
+    ["invalid date", { date: "2026-02-31" }],
+    ["out-of-range latitude", { latitude: 91 }],
+    ["out-of-range longitude", { longitude: -181 }],
+    ["blank venue", { venue: "   " }],
+    ["overlong venue", { venue: "v".repeat(201) }],
+    ["negative cost", { cost: -1 }],
+    ["NaN cost string", { cost: "NaN" }],
+    ["cost exceeding Decimal(10,2)", { cost: 100_000_000 }],
+    ["invalid isFestival", { isFestival: "yes" }],
+    ["blank festivalName", { isFestival: true, festivalName: "   " }],
+    ["empty bandId", { bandIds: [{ bandId: "" }] }],
+  ])("returns 400 for %s without writing anything", async (_label, patch) => {
+    const res = await post({ ...validBody, ...patch })
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: expect.any(String) })
+    expect(festival).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+    expect(revalidate).not.toHaveBeenCalled()
+  })
+
+  it("returns 400 when a bandId does not exist and does not create a festival", async () => {
+    findManyBands.mockResolvedValue([])
+
+    const res = await post({
+      ...validBody,
+      isFestival: true,
+      festivalName: "Rock am Ring",
+      bandIds: [{ bandId: "missing-band", isHeadliner: true }],
+    })
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({
+      error: expect.stringContaining("bandIds"),
+    })
+    expect(festival).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+    expect(revalidate).not.toHaveBeenCalled()
+  })
+
+  it("returns 400 when festivalId does not exist", async () => {
+    findUniqueFestival.mockResolvedValue(null)
+
+    const res = await post({
+      ...validBody,
+      isFestival: true,
+      festivalId: "missing-fest",
+    })
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({
+      error: expect.stringContaining("festivalId"),
+    })
+    expect(create).not.toHaveBeenCalled()
+    expect(revalidate).not.toHaveBeenCalled()
+  })
+
+  it("returns 400 for malformed JSON body", async () => {
+    const res = await POST(
+      new NextRequest("http://localhost/api/concerts", {
+        method: "POST",
+        body: "{not-json",
+      })
+    )
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: "body: not valid JSON" })
+    expect(create).not.toHaveBeenCalled()
+  })
 
   it("creates the concert for the session user and revalidates caches", async () => {
     const res = await post({ ...validBody, cost: "49.5" })

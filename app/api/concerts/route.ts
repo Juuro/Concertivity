@@ -6,16 +6,21 @@ import { isBanActive } from "@/lib/ban"
 import { headers } from "next/headers"
 import { createConcert } from "@/lib/concerts/mutations/create"
 import { revalidateConcertCaches } from "@/lib/concerts/revalidate"
-import { ConcertAlreadyExistsError } from "@/lib/concerts/errors"
+import {
+  ConcertAlreadyExistsError,
+  InvalidConcertReferenceError,
+} from "@/lib/concerts/errors"
 import { getConcertsPaginated } from "@/lib/concerts/pagination"
 import { applyPublicProfilePrivacy } from "@/lib/concerts/public-privacy"
 import type { CreateConcertInput, ConcertFilters } from "@/lib/concerts/types"
 import { getOrCreateFestival } from "@/lib/festivals"
 import { prisma } from "@/lib/prisma"
 import { enforceRateLimit } from "@/lib/rate-limit"
+import { assertConcertReferencesExist } from "@/lib/concerts/validateReferences"
+import { createConcertSchema } from "@/lib/validations/concerts"
 import { textSchema } from "@/lib/validations/fields"
 import { concertFiltersQuery } from "@/lib/validations/lists"
-import { parseQuery } from "@/lib/validations/request"
+import { parseBody, parseQuery } from "@/lib/validations/request"
 
 const DEFAULT_LIMIT = 20
 const MAX_LIMIT = 100
@@ -153,22 +158,29 @@ export async function POST(request: NextRequest) {
   })
   if (limited) return limited
 
-  try {
-    const body = await request.json()
+  const parsed = await parseBody(request, createConcertSchema)
+  if (!parsed.ok) return parsed.response
 
-    // Validate required fields
-    if (!body.venue || !body.latitude || !body.longitude) {
-      return NextResponse.json(
-        { error: "Venue, latitude, and longitude are required" },
-        { status: 400 }
-      )
-    }
+  try {
+    const {
+      date,
+      latitude,
+      longitude,
+      venue,
+      isFestival,
+      festivalId,
+      festivalName,
+      cost,
+      bandIds,
+    } = parsed.data
+
+    await assertConcertReferencesExist({ bandIds, festivalId })
 
     // Resolve festival: use provided ID or create from name
-    let resolvedFestivalId = body.festivalId
-    if (body.isFestival && body.festivalName && !body.festivalId) {
+    let resolvedFestivalId = festivalId
+    if (isFestival && festivalName && !festivalId) {
       const festival = await getOrCreateFestival(
-        body.festivalName,
+        festivalName,
         undefined,
         session.user.id
       )
@@ -177,17 +189,14 @@ export async function POST(request: NextRequest) {
 
     const input: CreateConcertInput = {
       userId: session.user.id,
-      date: new Date(body.date),
-      latitude: body.latitude,
-      longitude: body.longitude,
-      venue: body.venue,
-      isFestival: body.isFestival || false,
+      date,
+      latitude,
+      longitude,
+      venue,
+      isFestival,
       festivalId: resolvedFestivalId,
-      cost:
-        body.cost !== undefined && body.cost !== null && body.cost !== ""
-          ? parseFloat(body.cost)
-          : undefined,
-      bandIds: body.bandIds || [],
+      cost,
+      bandIds,
     }
 
     const concert = await createConcert(input)
@@ -197,6 +206,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(concert, { status: 201 })
   } catch (error) {
+    if (error instanceof InvalidConcertReferenceError) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
     if (error instanceof ConcertAlreadyExistsError) {
       return NextResponse.json(
         {

@@ -25,7 +25,6 @@
 - The expired ban case (T010) is covered by the tests of `checkUserBan` and by the manual run.
 - The coverage limit applies to every file a test loads, so `UserManagement`, the concert migration route and the ban cleanup route got their own tests.
 - Added after review: a hook refuses banned callers on Better Auth's admin routes (`src/lib/auth-ban-hook.ts`), and a second migration deletes the sessions of users who were banned before this change.
-- T038: `CLAUDE.md` is updated. Open: the ADR status.
 - T039: lint, coverage, build and quickstart steps 1 to 5 are done. Open: steps 6 and 7, which need a Paddle sandbox subscription.
 
 ## Phase 1: Setup
@@ -136,7 +135,7 @@
 
 ## Phase 8: Polish
 
-- [ ] T038 [P] Update the first security guardrail in `CLAUDE.md`: changing API routes get their session from `requireActiveSession()` (or `readActiveSession()` if anonymous callers are allowed), which also checks bans; set `docs/adr/0007-ban-check-on-changing-api-routes.md` to Accepted once the maintainer agrees
+- [X] T038 [P] Update the first security guardrail in `CLAUDE.md`: changing API routes get their session from `requireActiveSession()` (or `readActiveSession()` if anonymous callers are allowed), which also checks bans; set `docs/adr/0007-ban-check-on-changing-api-routes.md` to Accepted once the maintainer agrees
 - [ ] T039 Run `yarn lint`, `yarn test:coverage` and `yarn build`, then the manual checks in `specs/014-enforce-user-bans/quickstart.md` (steps 1 to 5 for the first pull request, 6 and 7 with US4)
 
 ## Dependencies

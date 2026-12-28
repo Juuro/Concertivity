@@ -1,6 +1,6 @@
 # 0007. Check bans in the database on every API route that changes data
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-28
 
 ## Context

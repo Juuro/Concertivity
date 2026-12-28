@@ -44,7 +44,7 @@ Impact: security tightened; data model gets one index; concurrency covered in [r
 
 Feature flag: constitution VI wants cost-sensitive integrations behind a flag. Buying a subscription is behind `ENABLE_PAYWALL`, so none can exist unless the flag was on. Cancelling one must still work after the flag is switched off, because Paddle keeps charging. Account deletion already works this way.
 
-ADR: required, because the helper becomes a convention for every future route. Drafted as [ADR-0007](../../docs/adr/0007-ban-check-on-changing-api-routes.md), status Proposed.
+ADR: required, because the helper becomes a convention for every future route. Drafted as [ADR-0007](../../docs/adr/0007-ban-check-on-changing-api-routes.md), status Accepted.
 
 Post-design re-check: unchanged, all pass.
 

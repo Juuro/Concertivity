@@ -2,7 +2,7 @@
 import { NextRequest } from "next/server"
 import * as Sentry from "@sentry/nextjs"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { auth } from "@/lib/auth"
+import { getSession as readSession } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { createCheckoutTransaction } from "@/lib/paddle/client"
 import { resetPaddleConfigCacheForTests } from "@/lib/paddle/config"
@@ -18,7 +18,10 @@ import { POST } from "./route"
 
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
-vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn() } } }))
+vi.mock("@/lib/auth", () => ({ getSession: vi.fn() }))
+vi.mock("@/lib/ban", () => ({
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", async () => {
   const { makePrismaMock } = await import("@/test-utils/paddle")
   return { prisma: makePrismaMock() }
@@ -32,9 +35,7 @@ const { enforce } = vi.hoisted(() => ({ enforce: vi.fn() }))
 vi.mock("@/lib/rate-limit", () => ({ enforceRateLimit: enforce }))
 
 const db = prisma as unknown as PrismaMock
-const getSession = vi.mocked(auth.api.getSession) as unknown as ReturnType<
-  typeof vi.fn
->
+const getSession = vi.mocked(readSession) as unknown as ReturnType<typeof vi.fn>
 const createTx = vi.mocked(createCheckoutTransaction)
 const superfan = vi.mocked(isUserSuperfan)
 const eligible = vi.mocked(getTrialEligibility)

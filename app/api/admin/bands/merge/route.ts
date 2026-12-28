@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { auth, getSession } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
 import { headers } from "next/headers"
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
@@ -8,11 +8,9 @@ import { mergeBandsSchema } from "@/lib/validations/adminWrites"
 import { parseBody } from "@/lib/validations/request"
 
 export async function POST(request: NextRequest) {
-  const session = await getSession(await headers())
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   if (session.user.role !== "admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })

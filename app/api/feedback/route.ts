@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { auth } from "@/lib/auth"
+import { readActiveSession } from "@/lib/active-session"
 import { feedbackBodySchema } from "@/lib/feedback/schema"
 import { prisma } from "@/lib/prisma"
 import { enforceRateLimit } from "@/lib/rate-limit"
@@ -14,11 +14,15 @@ function truncateUa(ua: string | null): string | undefined {
 
 /**
  * POST /api/feedback — store product feedback (bugs, features, general).
- * Auth optional; rate-limited per IP. No third-party scripts.
+ * Auth optional, but banned users are refused; rate-limited per IP. No third-party scripts.
  */
 export async function POST(request: NextRequest) {
   const limited = await enforceRateLimit(request, { group: "feedback" })
   if (limited) return limited
+
+  const caller = await readActiveSession(request.headers)
+  if (!caller.ok) return caller.response
+  const userId = caller.session?.user.id ?? null
 
   let json: unknown
   try {
@@ -39,14 +43,6 @@ export async function POST(request: NextRequest) {
   }
 
   const { category, message, pagePath } = parsed.data
-
-  let userId: string | null = null
-  try {
-    const session = await auth.api.getSession({ headers: request.headers })
-    userId = session?.user?.id ?? null
-  } catch {
-    userId = null
-  }
 
   const userAgent = truncateUa(request.headers.get("user-agent"))
 

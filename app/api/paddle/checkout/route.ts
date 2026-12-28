@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { auth } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
 import { headers } from "next/headers"
 import { startCheckout } from "@/lib/paddle/checkout"
 import { enforceRateLimit } from "@/lib/rate-limit"
@@ -14,12 +14,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "paywall_disabled" }, { status: 404 })
   }
 
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  })
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   // Each request can make several provider calls (eligibility lookup, transaction).
   const limited = await enforceRateLimit(request, {

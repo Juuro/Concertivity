@@ -64,6 +64,10 @@ vi.mock("@/lib/auth", () => ({
   auth: { api: { sendVerificationEmail: mocks.fn("sendEmail") } },
   getSession: vi.fn(async () => ({ user: { id: "a1", role: "admin" } })),
 }))
+vi.mock("@/lib/ban", async (original) => ({
+  ...(await original<typeof import("@/lib/ban")>()),
+  checkUserBan: async () => ({ banned: false }),
+}))
 vi.mock("@/lib/prisma", () => ({ prisma: mocks.db }))
 vi.mock("@/generated/prisma/client", () => ({
   Prisma: { DbNull: null, sql: (parts: TemplateStringsArray) => parts },
@@ -467,13 +471,14 @@ describe("ban and unban", () => {
     expect((await ban(post({}), context("a1"))).status).toBe(400)
     fn("user.findUnique").mockImplementation(down)
     expect((await ban(post({}), context())).status).toBe(500)
-    expect(fn("user.update")).not.toHaveBeenCalled()
+    expect(fn("user.updateMany")).not.toHaveBeenCalled()
   })
 
   test("unbans a banned user", async () => {
     fn("user.findUnique").mockResolvedValue({ id: "r1", banned: true })
+    fn("user.updateMany").mockResolvedValue({ count: 1 })
     expect((await unban(post(), context())).status).toBe(200)
-    expect(fn("user.update").mock.calls[0][0].data.banned).toBe(false)
+    expect(fn("user.updateMany").mock.calls[0][0].data.banned).toBe(false)
   })
 
   test.each([

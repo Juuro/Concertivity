@@ -2,7 +2,7 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { auth, getSession } from "@/lib/auth"
+import { getSession } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { getConcertsPaginated } from "@/lib/concerts/pagination"
 import type { TransformedConcert } from "@/lib/concerts/types"
@@ -18,8 +18,11 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock("@/lib/auth", () => ({
-  auth: { api: { getSession: vi.fn() } },
   getSession: vi.fn(),
+}))
+vi.mock("@/lib/ban", async (original) => ({
+  ...(await original<typeof import("@/lib/ban")>()),
+  checkUserBan: async () => ({ banned: false }),
 }))
 vi.mock("@/lib/prisma", () => ({
   prisma: { user: { findUnique: vi.fn() } },
@@ -37,9 +40,6 @@ const findUnique = vi.mocked(prisma.user.findUnique) as unknown as ReturnType<
   typeof vi.fn
 >
 const paginated = vi.mocked(getConcertsPaginated)
-const authGetSession = auth.api.getSession as unknown as ReturnType<
-  typeof vi.fn
->
 const helperGetSession = vi.mocked(getSession)
 const create = vi.mocked(createConcert)
 const revalidate = vi.mocked(revalidateConcertCaches)
@@ -95,7 +95,6 @@ function get(query: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   helperGetSession.mockResolvedValue(null)
-  authGetSession.mockResolvedValue(null)
   paginated.mockImplementation(async (_c, _l, _d, filters) =>
     page(filters?.userId ?? "none")
   )
@@ -424,12 +423,12 @@ describe("POST /api/concerts", () => {
   }
 
   beforeEach(() => {
-    authGetSession.mockResolvedValue(sessionFor("alice-id"))
+    helperGetSession.mockResolvedValue(sessionFor("alice-id"))
     create.mockResolvedValue({ id: "new-concert" } as never)
   })
 
   it("returns 401 without a session", async () => {
-    authGetSession.mockResolvedValue(null)
+    helperGetSession.mockResolvedValue(null)
 
     const res = await post(validBody)
 

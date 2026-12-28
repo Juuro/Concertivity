@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
 import { headers } from "next/headers"
-import { auth } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
 import { getSubscriptionSummary } from "@/lib/paddle/entitlement"
 import { syncBillingForUser } from "@/lib/paddle/subscription-sync"
 import { paddleSyncBodySchema } from "@/lib/validations/paddle"
@@ -15,12 +15,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "paywall_disabled" }, { status: 404 })
   }
 
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  })
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   // Each call can make several Paddle API calls.
   const limited = await enforceRateLimit(request, {

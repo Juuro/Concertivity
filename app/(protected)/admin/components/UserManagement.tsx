@@ -151,15 +151,20 @@ export default function UserManagement() {
         }),
       })
 
+      const data = await response.json()
       if (!response.ok) {
-        const data = await response.json()
         throw new Error(data.error || "Failed to ban user")
       }
 
-      showToast({
-        message: `Banned user: ${banDialogUser.name || banDialogUser.email}`,
-        type: "success",
-      })
+      const userName = banDialogUser.name || banDialogUser.email
+      showToast({ message: `Banned user: ${userName}`, type: "success" })
+      if (data.subscriptionCancellation === "failed") {
+        showToast({
+          message: `Cancel the subscription for ${userName} in Paddle. It couldn't be cancelled automatically.`,
+          type: "error",
+          duration: 0,
+        })
+      }
 
       await fetchUsers()
 

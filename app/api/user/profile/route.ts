@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs"
 import { NextRequest, NextResponse } from "next/server"
-import { auth } from "@/lib/auth"
+import { requireActiveSession } from "@/lib/active-session"
 import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
 import {
@@ -11,13 +11,9 @@ import { parseBody } from "@/lib/validations/request"
 import { enforceRateLimit } from "@/lib/rate-limit"
 
 export async function PUT(request: NextRequest) {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  })
-
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const caller = await requireActiveSession(await headers())
+  if (!caller.ok) return caller.response
+  const { session } = caller
 
   const limited = await enforceRateLimit(request, {
     group: "mutation",

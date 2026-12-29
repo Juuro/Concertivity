@@ -75,6 +75,7 @@ describe("isBandOfName", () => {
     ["Tőke", "t-ke", "Tűke", false],
     ["!!!", "chk-chk-chk", "Chk Chk Chk", false],
     ["Tool", "tool", "Korn", false],
+    ["44", bandSlugs("44")[1], "+44", true],
   ])("band %s (%s) for the name %s: %s", (name, slug, typed, expected) => {
     expect(isBandOfName({ name, slug }, typed)).toBe(expected)
   })

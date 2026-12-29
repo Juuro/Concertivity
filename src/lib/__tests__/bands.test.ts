@@ -224,12 +224,19 @@ describe("bands by name", () => {
   test("freeBandSlug skips slugs that are taken", async () => {
     const [usual, second, third] = bandSlugs("A")
     await expect(freeBandSlug("A")).resolves.toBe(usual)
-    store("x", usual)
+    store("A東京", usual)
     await expect(freeBandSlug("A")).resolves.toBe(second)
-    store("y", second)
+    store("A北京", second)
     await expect(freeBandSlug("A")).resolves.toBe(third)
-    store("z", third)
+    store("Ария", third)
     await expect(freeBandSlug("A")).resolves.toBe(third)
+  })
+
+  test("freeBandSlug returns the slug of the band itself", async () => {
+    const [usual, second] = bandSlugs("A")
+    store("A東京", usual)
+    store("a", second)
+    await expect(freeBandSlug("A")).resolves.toBe(second)
   })
 
   describe("getOrCreateBand", () => {
@@ -275,6 +282,25 @@ describe("bands by name", () => {
       })
       expect(table[0].slug).toBe(bandSlug("Ария"))
     })
+
+    test("keeps punctuation variants together under another slug", async () => {
+      store("44東京", "44")
+      const created = await getOrCreateBand("44")
+      await expect(getOrCreateBand("+44")).resolves.toEqual(created)
+      expect(table).toHaveLength(2)
+    })
+
+    test.each(["Tool", "Ария"])(
+      "does not store %s twice when it is added between the lookups",
+      async (name) => {
+        mocks.queryRaw.mockImplementationOnce(async () => {
+          store(name, bandSlug(name))
+          return []
+        })
+        expect((await getOrCreateBand(name)).id).toBe("id-0")
+        expect(table).toHaveLength(1)
+      }
+    )
 
     test("uses the band that somebody else added meanwhile", async () => {
       mocks.create.mockImplementation(async ({ data }) => {

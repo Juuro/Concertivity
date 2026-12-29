@@ -17,7 +17,7 @@ No schema change.
 | 2 | `<readable part or "band">-<hash>` | another band holds 1 |
 | 3 | `<readable part or "band">-<hash of name and suffix>` | another band holds 2 |
 
-`<hash>` stands for 12 hex digits.
+`<hash>` stands for 12 hex digits. It is made from the full name if letters are lost or the slug is empty, otherwise from the usual slug.
 
 | Name | Usual slug |
 | --- | --- |
@@ -34,7 +34,7 @@ No schema change.
 
 "Needs a hash" means that the name loses letters or gives an empty slug.
 
-| Names equal | Band holds the usual slug | Band's name needs a hash | Result |
+| Names equal | Band holds one of the name's slugs | Band's name needs a hash | Result |
 | --- | --- | --- | --- |
 | yes | any | any | same band |
 | no | yes | no | same band (AC/DC and AC DC) |

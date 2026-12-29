@@ -12,12 +12,12 @@
 - **Rationale**: Deterministic and already in the draft. 48 bits make an accidental collision negligible, and the unique column would refuse one instead of mixing bands.
 
 ## Usual slug held by another band
-- **Decision**: Each name has an ordered list of slugs: the usual one, the one with a hash, and one with a hash of the name plus a suffix. A new band takes the first free one. For names that lose letters, the first two are the same.
+- **Decision**: Each name has an ordered list of slugs: the usual one, the one with a hash, and one with a hash of the name plus a suffix. A new band takes the first free one. For names that lose letters, the first two are the same. For all others, the hash is made from the usual slug, so that 44 and +44 stay one band. If the band itself was added since the lookup, its own slug is returned, so that the unique column refuses a second one.
 - **Rationale**: FR-009. The third covers a hashed slug held by a band that an admin has renamed. A fixed list keeps the result repeatable, unlike a random suffix.
 - **Alternatives**: Counting up (`a-2`): needs a loop of queries and depends on order.
 
 ## Matching rule
-- **Decision**: A band belongs to a name if the names are equal under `isSameArtistName`, or if the band holds the name's usual slug and its own name does not need a hash (it loses no letters and does not give an empty slug). A band with an equal name wins over one that matches only by slug.
+- **Decision**: A band belongs to a name if the names are equal under `isSameArtistName`, or if the band holds one of the name's slugs and its own name does not need a hash (it loses no letters and does not give an empty slug). A band with an equal name wins over one that matches only by slug.
 - **Rationale**: Keeps AC/DC and AC DC together, as today, and never hands out A東京 for "A", or !!! stored as `chk-chk-chk` for "Chk Chk Chk".
 - **Known limit**: A renamed band whose name needs no hash still matches its old slug, as today (spec assumption).
 

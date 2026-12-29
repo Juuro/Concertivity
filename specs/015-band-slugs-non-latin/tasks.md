@@ -18,6 +18,7 @@
 - T015 found that "İstanbul" was missed and that some white space was not trimmed. Both are fixed in the name query, which now lowercases both sides in the database. Every punctuation mark and white space character was compared with `artistNameKey`.
 - T019 used the production build over HTTP (`POST /api/bands` and the band pages), not the concert form in a browser. The form is unchanged.
 - T020: nothing is open except T021.
+- Added after review: `freeBandSlug` no longer skips a slug that the same band has just taken, fallback slugs are shared by names that differ only in punctuation, the name query treats ς and σ alike, and the admin duplicate finder compares letters of all scripts.
 
 ## Phase 1: Setup
 

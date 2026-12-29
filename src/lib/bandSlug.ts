@@ -35,11 +35,13 @@ export function bandSlug(name: string): string {
 
 /**
  * The slugs a new band of this name can get, in order of preference. The later
- * ones are for when a band with another name holds the earlier ones.
+ * ones are for when a band with another name holds the earlier ones. Names that
+ * share the usual slug share all of them.
  */
 export function bandSlugs(name: string): [string, string, string] {
   const key = artistNameKey(name)
-  return [bandSlug(name), hashedSlug(key), hashedSlug(key, "\n2")]
+  const source = needsHash(key) ? key : slugify(key)
+  return [bandSlug(name), hashedSlug(source), hashedSlug(source, "\n2")]
 }
 
 /**
@@ -53,6 +55,7 @@ export function isBandOfName(
 ): boolean {
   return (
     isSameArtistName(band.name, name) ||
-    (band.slug === bandSlug(name) && !needsHash(artistNameKey(band.name)))
+    (bandSlugs(name).includes(band.slug) &&
+      !needsHash(artistNameKey(band.name)))
   )
 }

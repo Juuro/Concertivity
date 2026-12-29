@@ -161,19 +161,20 @@ const WHITESPACE =
  * Finds a band by its name alone, whatever its slug. The SQL has to match
  * `artistNameKey`. It scans the table, so look for the slug first. The database
  * lowercases both sides, because it treats letters like "İ" unlike JavaScript.
+ * It can also turn a final "Σ" into "σ" instead of "ς", so both count as "σ".
  */
 async function findBandIdByNameKey(name: string): Promise<string | null> {
   const rows = await prisma.$queryRaw<{ id: string; name: string }[]>`
     SELECT "id", "name"
     FROM "band"
-    WHERE lower(btrim(
+    WHERE replace(lower(btrim(
       translate(
         replace(normalize("name", NFC), ${ELLIPSIS}, '...'),
         ${TYPOGRAPHIC},
         ${KEYBOARD}
       ),
       ${WHITESPACE}
-    )) = lower(${toKeyboardPunctuation(name).trim()})
+    )), 'ς', 'σ') = replace(lower(${toKeyboardPunctuation(name).trim()}), 'ς', 'σ')
     ORDER BY "createdAt" ASC
     LIMIT 5
   `
@@ -199,13 +200,20 @@ export async function findBandByName(name: string): Promise<BandRecord | null> {
   return byName || (holders.find((band) => isBandOfName(band, name)) ?? null)
 }
 
-/** The first slug for a new band of this name that no other band holds. */
+/**
+ * The first slug for a new band of this name that no other band holds. If the
+ * band itself was added since `findBandByName`, this returns its slug, so that
+ * the unique index refuses a second one.
+ */
 export async function freeBandSlug(name: string): Promise<string> {
   const slugs = bandSlugs(name)
   const holders = await prisma.band.findMany({
     where: { slug: { in: slugs } },
-    select: { slug: true },
+    select: { name: true, slug: true },
   })
+  const added = holders.find((band) => isBandOfName(band, name))
+  if (added) return added.slug
+
   const taken = new Set(holders.map((band) => band.slug))
   // If all are taken, the unique index refuses the last one.
   return slugs.find((slug) => !taken.has(slug)) ?? slugs[2]

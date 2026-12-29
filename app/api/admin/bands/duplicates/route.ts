@@ -5,6 +5,7 @@ import { headers } from "next/headers"
 import { prisma } from "@/lib/prisma"
 import { duplicatesQuery } from "@/lib/validations/lists"
 import { parseQuery } from "@/lib/validations/request"
+import { artistNameKey } from "@/utils/artistName"
 
 interface DuplicatePair {
   band1: {
@@ -27,11 +28,13 @@ interface DuplicatePair {
 }
 
 function normalizeForComparison(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/^the\s+/i, "")
-    .replace(/,\s*the$/i, "")
-    .replace(/[^a-z0-9]/g, "")
+  const key = artistNameKey(name)
+  const text = key
+    .replace(/^the\s+/, "")
+    .replace(/,\s*the$/, "")
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, "")
+  // "!!!" and "???" would both be empty and look like the same band.
+  return text || key
 }
 
 function levenshteinDistance(a: string, b: string): number {

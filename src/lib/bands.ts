@@ -8,6 +8,8 @@ import {
 } from "@/utils/musicbrainz"
 import { BANDS_WITHOUT_GENRES } from "@/lib/bandFilters"
 import { validateWebsiteUrl } from "@/utils/validation"
+import { bandSlugs, isBandOfName } from "@/lib/bandSlug"
+import { isSameArtistName, toKeyboardPunctuation } from "@/utils/artistName"
 import { slugify } from "@/utils/helpers"
 
 export interface TransformedBand {
@@ -146,24 +148,92 @@ export async function createBand(
   return transformBand(band)
 }
 
+// Typographic punctuation and what `toKeyboardPunctuation` makes of it.
+const TYPOGRAPHIC =
+  "\u2018\u2019\u02bc\u2032\u201c\u201d\u2033\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
+const KEYBOARD = `''''"""-------`
+const ELLIPSIS = "\u2026"
+// What `trim` removes.
+const WHITESPACE =
+  " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+
+/**
+ * Finds a band by its name alone, whatever its slug. The SQL has to match
+ * `artistNameKey`. It scans the table, so look for the slug first. The database
+ * lowercases both sides, because it treats letters like "İ" unlike JavaScript.
+ */
+async function findBandIdByNameKey(name: string): Promise<string | null> {
+  const rows = await prisma.$queryRaw<{ id: string; name: string }[]>`
+    SELECT "id", "name"
+    FROM "band"
+    WHERE lower(btrim(
+      translate(
+        replace(normalize("name", NFC), ${ELLIPSIS}, '...'),
+        ${TYPOGRAPHIC},
+        ${KEYBOARD}
+      ),
+      ${WHITESPACE}
+    )) = lower(${toKeyboardPunctuation(name).trim()})
+    ORDER BY "createdAt" ASC
+    LIMIT 5
+  `
+  return rows.find((band) => isSameArtistName(band.name, name))?.id ?? null
+}
+
+/**
+ * Finds the band that a name means (see `isBandOfName`). A band with the same
+ * name wins over one that only shares the slug.
+ */
+export async function findBandByName(name: string): Promise<BandRecord | null> {
+  const slugs = new Set([...bandSlugs(name), slugify(name)])
+  const holders = await prisma.band.findMany({
+    where: { slug: { in: [...slugs] } },
+    orderBy: { createdAt: "asc" },
+  })
+  const sameName = holders.find((band) => isSameArtistName(band.name, name))
+  if (sameName) return sameName
+
+  // Older bands, and bands with a chosen slug, can have an unrelated one.
+  const id = await findBandIdByNameKey(name)
+  const byName = id && (await prisma.band.findUnique({ where: { id } }))
+  return byName || (holders.find((band) => isBandOfName(band, name)) ?? null)
+}
+
+/** The first slug for a new band of this name that no other band holds. */
+export async function freeBandSlug(name: string): Promise<string> {
+  const slugs = bandSlugs(name)
+  const holders = await prisma.band.findMany({
+    where: { slug: { in: slugs } },
+    select: { slug: true },
+  })
+  const taken = new Set(holders.map((band) => band.slug))
+  // If all are taken, the unique index refuses the last one.
+  return slugs.find((slug) => !taken.has(slug)) ?? slugs[2]
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === "P2002"
+}
+
 // Get or create band by name
 export async function getOrCreateBand(
   name: string,
   createdById?: string
 ): Promise<Omit<TransformedBand, "concert">> {
-  const slug = slugify(name)
+  const existing = await findBandByName(name)
+  if (existing) return transformBand(existing)
 
-  let band = await prisma.band.findUnique({
-    where: { slug },
-  })
-
-  if (!band) {
-    band = await prisma.band.create({
-      data: { name, slug, createdById },
-    })
+  try {
+    const slug = await freeBandSlug(name)
+    return transformBand(
+      await prisma.band.create({ data: { name, slug, createdById } })
+    )
+  } catch (error) {
+    // Somebody else may have added the band since the first look.
+    const added = isUniqueViolation(error) && (await findBandByName(name))
+    if (added) return transformBand(added)
+    throw error
   }
-
-  return transformBand(band)
 }
 
 // Update a band's editable fields (admin-only)

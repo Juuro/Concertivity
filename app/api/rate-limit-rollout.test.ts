@@ -48,6 +48,8 @@ vi.mock("@/lib/bands", () => ({
   enrichBandData: work,
   enrichBand: work,
   getBandBySlugLight: work,
+  findBandByName: vi.fn(async () => null),
+  freeBandSlug: vi.fn(async () => "free-slug"),
 }))
 vi.mock("@/lib/bandSearchMerge", () => ({ searchBandsWithSuggestions: work }))
 vi.mock("@/lib/festivals", () => ({

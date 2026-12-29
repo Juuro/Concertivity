@@ -11,10 +11,17 @@ export function toKeyboardPunctuation(name: string): string {
     .replace(/\u2026/g, "...")
 }
 
+/**
+ * What two spellings of one name have in common. `findBandIdByNameKey` in
+ * `src/lib/bands.ts` does the same in SQL: change both together.
+ */
+export function artistNameKey(name: string): string {
+  return toKeyboardPunctuation(name).trim().toLowerCase()
+}
+
 /** Equal apart from upper and lower case and the style of punctuation marks. */
 export function isSameArtistName(a: string, b: string): boolean {
-  const key = (name: string) => toKeyboardPunctuation(name).trim().toLowerCase()
-  return key(a) === key(b)
+  return artistNameKey(a) === artistNameKey(b)
 }
 
 /** Escape Lucene query syntax, so that "AC/DC" is searched as a plain name. */

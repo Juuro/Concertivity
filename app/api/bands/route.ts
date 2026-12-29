@@ -2,12 +2,32 @@ import * as Sentry from "@sentry/nextjs"
 import { after, NextRequest, NextResponse } from "next/server"
 import { requireActiveSession } from "@/lib/active-session"
 import { headers } from "next/headers"
-import { createBand, enrichBandData, type CreateBandInput } from "@/lib/bands"
-import { slugify } from "@/utils/helpers"
-import { prisma } from "@/lib/prisma"
+import {
+  createBand,
+  enrichBandData,
+  findBandByName,
+  freeBandSlug,
+  type CreateBandInput,
+} from "@/lib/bands"
+import { isSameArtistName } from "@/utils/artistName"
 import { enforceRateLimit } from "@/lib/rate-limit"
 import { createBandSchema } from "@/lib/validations/bands"
 import { parseBody } from "@/lib/validations/request"
+
+/** Lets the caller use the existing band, but only if it has the same name. */
+function conflict(
+  name: string,
+  existing: { id: string; name: string; slug: string } | null
+) {
+  const band =
+    existing && isSameArtistName(existing.name, name)
+      ? { id: existing.id, name: existing.name, slug: existing.slug }
+      : null
+  return NextResponse.json(
+    { error: "A band with this name/slug already exists", band },
+    { status: 409 }
+  )
+}
 
 export async function POST(request: NextRequest) {
   const caller = await requireActiveSession(await headers())
@@ -22,15 +42,18 @@ export async function POST(request: NextRequest) {
 
   const parsed = await parseBody(request, createBandSchema)
   if (!parsed.ok) return parsed.response
-  const { name, websiteUrl, genres } = parsed.data
-
-  // Generate slug from name if not provided
-  const slug = parsed.data.slug || slugify(name)
+  const { name, websiteUrl, genres, slug: chosenSlug } = parsed.data
 
   try {
+    const existing = await findBandByName(name)
+    // With a chosen slug, a band that only shares the usual one is no conflict.
+    if (existing && (!chosenSlug || isSameArtistName(existing.name, name))) {
+      return conflict(name, existing)
+    }
+
     const input: CreateBandInput = {
       name,
-      slug,
+      slug: chosenSlug || (await freeBandSlug(name)),
       websiteUrl: websiteUrl ?? undefined,
       genres: genres ?? undefined,
       createdById: session.user.id,
@@ -48,22 +71,9 @@ export async function POST(request: NextRequest) {
 
     // Handle unique constraint violation
     if (error.code === "P2002") {
-      // Lets the caller use the existing band instead. Different names can
-      // share a slug (or slugify to ""), so only a matching name counts.
-      const existing = slug
-        ? await prisma.band
-            .findUnique({
-              where: { slug },
-              select: { id: true, name: true, slug: true },
-            })
-            .catch(() => null)
-        : null
-      const band =
-        existing?.name.toLowerCase() === name.toLowerCase() ? existing : null
-      return NextResponse.json(
-        { error: "A band with this name/slug already exists", band },
-        { status: 409 }
-      )
+      // Somebody else may have added the band since the first look.
+      const existing = await findBandByName(name).catch(() => null)
+      return conflict(name, existing)
     }
 
     return NextResponse.json(

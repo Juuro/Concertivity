@@ -4,14 +4,14 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 import { getSession } from "@/lib/auth"
 import { POST } from "./route"
 
-const { createBand, enrichBandData, findUnique, scheduled } = vi.hoisted(
-  () => ({
+const { createBand, enrichBandData, findBandByName, freeBandSlug, scheduled } =
+  vi.hoisted(() => ({
     scheduled: [] as (() => Promise<void>)[],
     createBand: vi.fn(),
     enrichBandData: vi.fn(),
-    findUnique: vi.fn(),
-  })
-)
+    findBandByName: vi.fn(),
+    freeBandSlug: vi.fn(),
+  }))
 
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
@@ -26,8 +26,12 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/ban", () => ({
   checkUserBan: async () => ({ banned: false }),
 }))
-vi.mock("@/lib/bands", () => ({ createBand, enrichBandData }))
-vi.mock("@/lib/prisma", () => ({ prisma: { band: { findUnique } } }))
+vi.mock("@/lib/bands", () => ({
+  createBand,
+  enrichBandData,
+  findBandByName,
+  freeBandSlug,
+}))
 
 const post = (body: unknown = { name: "Tool" }) =>
   POST(
@@ -37,49 +41,94 @@ const post = (body: unknown = { name: "Tool" }) =>
     })
   )
 
+const stored = (name: string, slug: string) => ({
+  id: "b9",
+  name,
+  slug,
+  createdById: "x",
+})
+
 beforeEach(() => {
   scheduled.length = 0
-  findUnique.mockReset()
+  findBandByName.mockReset().mockResolvedValue(null)
+  freeBandSlug.mockReset().mockResolvedValue("free-slug")
+  createBand.mockReset().mockImplementation(async (input) => ({
+    id: "b2",
+    ...input,
+  }))
   vi.spyOn(console, "error").mockImplementation(() => {})
-  createBand.mockRejectedValue({ code: "P2002" })
 })
 
 describe("POST /api/bands for an existing band", () => {
-  test("returns the band with the conflict", async () => {
-    const band = { id: "b9", name: "TOOL", slug: "tool" }
-    findUnique.mockResolvedValue(band)
-    const res = await post()
+  test.each([
+    ["TOOL", "Tool", "tool", undefined],
+    ["Guns N’ Roses", "Guns N' Roses", "guns-n-roses", undefined],
+    ["АРИЯ", "Ария", "band-1", undefined],
+    ["АРИЯ", "Ария", "band-1", "aria"],
+  ])("offers the band that %s already has", async (typed, name, slug, sent) => {
+    findBandByName.mockResolvedValue(stored(name, slug))
+    const res = await post({ name: typed, slug: sent })
     expect(res.status).toBe(409)
-    expect((await res.json()).band).toEqual(band)
-    expect(findUnique).toHaveBeenCalledWith({
-      where: { slug: "tool" },
-      select: { id: true, name: true, slug: true },
-    })
+    expect((await res.json()).band).toEqual({ id: "b9", name, slug })
+    expect(createBand).not.toHaveBeenCalled()
   })
 
   test("does not offer a different band that shares the slug", async () => {
-    findUnique.mockResolvedValue({ id: "b1", name: "44", slug: "44" })
+    findBandByName.mockResolvedValue(stored("44", "44"))
     const res = await post({ name: "+44" })
+    expect(res.status).toBe(409)
+    expect((await res.json()).band).toBeNull()
+    expect(createBand).not.toHaveBeenCalled()
+  })
+
+  test("offers a band that was added at the same moment", async () => {
+    findBandByName
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(stored("Tool", "tool"))
+    createBand.mockRejectedValue({ code: "P2002" })
+    const res = await post()
+    expect(res.status).toBe(409)
+    expect((await res.json()).band).toEqual({
+      id: "b9",
+      name: "Tool",
+      slug: "tool",
+    })
+  })
+
+  test("refuses a chosen slug that is taken, without a band", async () => {
+    findBandByName.mockResolvedValue(stored("44", "44"))
+    createBand.mockRejectedValue({ code: "P2002" })
+    const res = await post({ name: "+44", slug: "taken" })
+    expect(createBand).toHaveBeenCalled()
     expect(res.status).toBe(409)
     expect((await res.json()).band).toBeNull()
   })
 
-  test("looks nothing up for a name without a slug", async () => {
-    const res = await post({ name: "Ария" })
+  test("answers 409 without a band when the second lookup fails", async () => {
+    findBandByName
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error("down"))
+    createBand.mockRejectedValue({ code: "P2002" })
+    const res = await post()
+    expect(res.status).toBe(409)
     expect((await res.json()).band).toBeNull()
-    expect(findUnique).not.toHaveBeenCalled()
-  })
-
-  test("answers 409 without a band when the lookup fails", async () => {
-    findUnique.mockRejectedValue(new Error("down"))
-    expect((await (await post()).json()).band).toBeNull()
   })
 })
 
 describe("POST /api/bands", () => {
-  test("creates the band", async () => {
-    createBand.mockResolvedValue({ id: "b2", name: "Tool", slug: "tool" })
+  test("creates the band with a slug that is free", async () => {
     expect((await post()).status).toBe(201)
+    expect(freeBandSlug).toHaveBeenCalledWith("Tool")
+    expect(createBand).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Tool", slug: "free-slug" })
+    )
+  })
+
+  test("keeps a slug that the caller chose", async () => {
+    expect((await post({ name: "Ария", slug: "aria" })).status).toBe(201)
+    expect(createBand).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: "aria" })
+    )
   })
 
   test("needs a name", async () => {
@@ -100,6 +149,7 @@ describe("POST /api/bands input", () => {
 
   beforeEach(() => {
     enrichBandData.mockReset()
+    freeBandSlug.mockResolvedValue("tool")
     createBand.mockReset()
     createBand.mockResolvedValue({ id: "b1", name: "Tool", slug: "tool" })
   })

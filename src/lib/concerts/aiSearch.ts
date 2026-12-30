@@ -2,7 +2,8 @@ import { after } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { getOrCreateBand, enrichBandData } from "@/lib/bands"
 import { searchVenues } from "@/utils/photon"
-import { haversineDistance, slugify } from "@/utils/helpers"
+import { isBandOfName } from "@/lib/bandSlug"
+import { haversineDistance } from "@/utils/helpers"
 import type { PhotonSearchResult } from "@/types/photon"
 import { isFeatureEnabled, FEATURE_FLAGS } from "@/utils/featureFlags"
 import {
@@ -316,17 +317,12 @@ function effectiveParsedQuery(parsed: ParsedConcertQuery): ParsedConcertQuery {
   }
 }
 
-/** Mark candidates that already exist in the user's list (date + headliner slug). */
+/** Mark candidates that already exist in the user's list (date + headliner). */
 async function markAlreadyAdded(
   candidates: CandidateShow[],
   userId: string
 ): Promise<void> {
   if (!candidates.length) return
-
-  const slugs = [
-    ...new Set(candidates.map((c) => slugify(c.headliner))),
-  ].filter(Boolean)
-  if (!slugs.length) return
 
   const times = candidates.map((c) => Date.parse(`${c.date}T00:00:00.000Z`))
   const minDate = new Date(Math.min(...times))
@@ -337,9 +333,6 @@ async function markAlreadyAdded(
       userId,
       concert: {
         date: { gte: minDate, lte: maxDate },
-        bands: {
-          some: { isHeadliner: true, band: { slug: { in: slugs } } },
-        },
       },
     },
     select: {
@@ -349,26 +342,29 @@ async function markAlreadyAdded(
           date: true,
           bands: {
             where: { isHeadliner: true },
-            select: { band: { select: { slug: true } } },
+            select: { band: { select: { name: true, slug: true } } },
           },
         },
       },
     },
   })
 
-  const byKey = new Map<string, string>()
+  type Headliners = (typeof existing)[number]["concert"]["bands"]
+  const byDate = new Map<string, { id: string; bands: Headliners }[]>()
   for (const { concert } of existing) {
     const iso = concert.date.toISOString().slice(0, 10)
-    for (const cb of concert.bands) {
-      byKey.set(`${iso}|${cb.band.slug}`, concert.id)
-    }
+    byDate.set(iso, [...(byDate.get(iso) ?? []), concert])
   }
 
   for (const c of candidates) {
-    const concertId = byKey.get(`${c.date}|${slugify(c.headliner)}`)
-    if (concertId) {
+    const concert = byDate
+      .get(c.date)
+      ?.find(({ bands }) =>
+        bands.some(({ band }) => isBandOfName(band, c.headliner))
+      )
+    if (concert) {
       c.alreadyAdded = true
-      c.editPath = `/concerts/edit/${concertId}`
+      c.editPath = `/concerts/edit/${concert.id}`
     }
   }
 }

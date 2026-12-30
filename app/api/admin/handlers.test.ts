@@ -193,6 +193,29 @@ describe("lists", () => {
     expect(JSON.stringify(body)).not.toContain("Tool")
   })
 
+  test("duplicates compares letters of all scripts, and symbols", async () => {
+    const names = [
+      "Ария",
+      "АРИЯ",
+      "Кино",
+      "日本語",
+      "!!!",
+      "???",
+      "A東京",
+      "A北京",
+    ]
+    fn("band.findMany").mockResolvedValue(
+      names.map((name, i) => ({ ...band, id: `${i}`, name }))
+    )
+    const body = await (await duplicates(get("threshold=0.8"))).json()
+    expect(
+      body.duplicates.map((pair: Record<string, { name: string }>) => [
+        pair.band1.name,
+        pair.band2.name,
+      ])
+    ).toEqual([["Ария", "АРИЯ"]])
+  })
+
   test.each([
     ["activity", activity, "adminActivity.findMany"],
     ["duplicates", duplicates, "band.findMany"],

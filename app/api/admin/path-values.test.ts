@@ -2,7 +2,7 @@
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import { getSession } from "@/lib/auth"
-import { GET as bandEnrich } from "../bands/[slug]/enrich/route"
+import { POST as bandEnrich } from "../bands/[slug]/enrich/route"
 import { POST as geocode } from "./concerts/[id]/geocode/route"
 import { POST as createIssue } from "./feedback/[id]/github/route"
 import { POST as syncIssue } from "./feedback/[id]/github/sync/route"
@@ -14,6 +14,7 @@ const db = vi.hoisted(() => ({
   user: { findUnique: vi.fn(), findMany: vi.fn() },
   concert: { findUnique: vi.fn() },
   band: { findUnique: vi.fn() },
+  adminActivity: { create: vi.fn() },
   $transaction: vi.fn(),
 }))
 
@@ -91,10 +92,11 @@ describe("over-long path values answer like unknown records", () => {
   })
 
   test("band enrichment by slug", async () => {
-    const res = await bandEnrich(request("/x", "GET"), {
+    const res = await bandEnrich(request("/x", "POST"), {
       params: Promise.resolve({ slug: "a".repeat(401) }),
     })
     expect(res.status).toBe(404)
     expect(db.band.findUnique).not.toHaveBeenCalled()
+    expect(db.adminActivity.create).not.toHaveBeenCalled()
   })
 })

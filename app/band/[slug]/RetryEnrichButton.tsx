@@ -18,7 +18,9 @@ export default function RetryEnrichButton({ slug }: RetryEnrichButtonProps) {
   async function handleRetry() {
     setLoading(true)
     try {
-      const res = await fetch(`/api/bands/${slug}/enrich`)
+      const res = await fetch(`/api/bands/${slug}/enrich`, {
+        method: "POST",
+      })
       if (!res.ok) {
         const limited = rateLimitMessage(
           res.status,

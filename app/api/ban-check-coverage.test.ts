@@ -13,8 +13,6 @@ const EXEMPT = [
   "dev/login/route.ts",
   "paddle/webhook/route.ts",
 ]
-/** Reads by name, but changes data. */
-const CHANGING_GETS = ["bands/[slug]/enrich/route.ts"]
 /** Open to anonymous callers. */
 const ANONYMOUS = ["feedback/route.ts"]
 
@@ -33,8 +31,7 @@ const changing = files
       .split(/^(?=export )/m)
       .flatMap((source) => {
         const method = source.match(HANDLER)?.[1]
-        if (!method) return []
-        if (method === "GET" && !CHANGING_GETS.includes(file)) return []
+        if (!method || method === "GET") return []
         return [{ name: `${method} ${file}`, file, source }]
       })
   )

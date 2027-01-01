@@ -11,7 +11,23 @@ vi.mock("next/navigation", () => ({
 }))
 
 describe("RetryEnrichButton", () => {
+  test("sends one POST", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    render(
+      <ToastProvider>
+        <RetryEnrichButton slug="tool" />
+      </ToastProvider>
+    )
+    await userEvent.click(screen.getByRole("button"))
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      "/api/bands/tool/enrich",
+      { method: "POST" }
+    )
+  })
+
   test("shows the wait when refused", async () => {
+    refresh.mockClear()
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -30,6 +46,7 @@ describe("RetryEnrichButton", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Please wait about 1 minute"
     )
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   test.each([200, 500])("reloads the page after a %i", async (status) => {

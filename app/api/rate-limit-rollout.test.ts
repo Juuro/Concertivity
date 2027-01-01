@@ -106,12 +106,6 @@ const CASES: Case[] = [
     call: () => bandSearch.GET(request("/api/bands/search?q=tool")),
   },
   {
-    name: "GET bands/[slug]/enrich",
-    group: "external-cost",
-    byUser: true,
-    call: () => enrich.GET(request("/api/bands/tool/enrich"), slug),
-  },
-  {
     name: "GET festivals/search",
     group: "public-read",
     byUser: false,
@@ -141,6 +135,12 @@ const CASES: Case[] = [
     group: "mutation",
     byUser: true,
     call: () => bands.POST(request("/api/bands", "POST", { name: "Tool" })),
+  },
+  {
+    name: "POST bands/[slug]/enrich",
+    group: "external-cost",
+    byUser: true,
+    call: () => enrich.POST(request("/api/bands/tool/enrich", "POST"), slug),
   },
   {
     name: "PUT bands/[slug]",

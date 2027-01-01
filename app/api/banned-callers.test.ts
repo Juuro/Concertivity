@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { getSession } from "@/lib/auth"
 import { checkUserBan } from "@/lib/ban"
 import { enforceRateLimit } from "@/lib/rate-limit"
-import { GET as enrichBand } from "./bands/[slug]/enrich/route"
+import { POST as enrichBand } from "./bands/[slug]/enrich/route"
 import { POST as createBand } from "./bands/route"
 import {
   DELETE as deleteConcert,
@@ -62,15 +62,12 @@ vi.mock("@/lib/bands", () => ({
 
 // The body is unreadable on purpose: a 400 would mean input was looked at first.
 const request = (method: string) =>
-  new NextRequest("http://localhost/x", {
-    method,
-    body: method === "GET" ? undefined : "{",
-  })
+  new NextRequest("http://localhost/x", { method, body: "{" })
 const context = { params: Promise.resolve({ id: "c1", slug: "tool" }) }
 
 const handlers: [string, () => Promise<Response>][] = [
   ["band create", () => createBand(request("POST"))],
-  ["band enrichment", () => enrichBand(request("GET"), context)],
+  ["band enrichment", () => enrichBand(request("POST"), context)],
   ["concert create", () => createConcert(request("POST"))],
   ["concert update", () => updateConcert(request("PUT"), context)],
   ["concert delete", () => deleteConcert(request("DELETE"), context)],

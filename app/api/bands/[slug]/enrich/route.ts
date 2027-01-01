@@ -3,16 +3,21 @@ import { NextRequest, NextResponse } from "next/server"
 import { requireActiveSession } from "@/lib/active-session"
 import { headers } from "next/headers"
 import { enrichBand, getBandBySlugLight } from "@/lib/bands"
+import { prisma } from "@/lib/prisma"
 import { slugParamSchema } from "@/lib/validations/fields"
 import { enforceRateLimit } from "@/lib/rate-limit"
 
-export async function GET(
+export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const caller = await requireActiveSession(await headers())
   if (!caller.ok) return caller.response
   const { session } = caller
+
+  if (session.user.role !== "admin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
 
   const limited = await enforceRateLimit(request, {
     group: "external-cost",
@@ -30,6 +35,17 @@ export async function GET(
     if (!band) {
       return NextResponse.json({ error: "Band not found" }, { status: 404 })
     }
+
+    // Log the admin activity
+    await prisma.adminActivity.create({
+      data: {
+        userId: session.user.id,
+        action: "band_enrich",
+        targetType: "band",
+        targetId: band.id,
+        details: { bandName: band.name, imageOnly: false },
+      },
+    })
 
     if (!(await enrichBand(band.id, band.name))) {
       return NextResponse.json({ message: "No enrichment data available" })

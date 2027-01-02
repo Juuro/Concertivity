@@ -457,11 +457,12 @@ export default function SettingsPage() {
           <ul className="settings__delete-list">
             <li>Your profile and login credentials</li>
             <li>Your concert attendance records (including costs and notes)</li>
+            <li>Concerts that only you have added</li>
             <li>Your active sessions</li>
           </ul>
           <p className="settings__hint settings__hint--block">
-            Shared data such as concerts, bands, and festivals you have created
-            will remain in the database and can still be used by other users.
+            Concerts that other people have added too will stay. So will bands
+            and festivals.
           </p>
           <button
             type="button"
@@ -486,6 +487,7 @@ export default function SettingsPage() {
         <ul className="settings__delete-list">
           <li>Your profile and login credentials</li>
           <li>Your concert attendance records (including costs and notes)</li>
+          <li>Concerts that only you have added</li>
           <li>Your active sessions</li>
         </ul>
         <p>

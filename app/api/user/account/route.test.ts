@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { getSession as readSession } from "@/lib/auth"
-import { prisma } from "@/lib/prisma"
+import { auth, getSession as readSession } from "@/lib/auth"
+import { deleteUserAndConcerts } from "@/lib/concerts/mutations/delete-account"
+import { revalidateConcertCaches } from "@/lib/concerts/revalidate"
 import {
   erasePaddleDataForUser,
   PaddleCancelFailedError,
@@ -20,7 +21,13 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/ban", () => ({
   checkUserBan: async () => ({ banned: false }),
 }))
-vi.mock("@/lib/prisma", () => ({ prisma: { user: { delete: vi.fn() } } }))
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+vi.mock("@/lib/concerts/mutations/delete-account", () => ({
+  deleteUserAndConcerts: vi.fn(),
+}))
+vi.mock("@/lib/concerts/revalidate", () => ({
+  revalidateConcertCaches: vi.fn(),
+}))
 vi.mock("@/lib/paddle/gdpr", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/paddle/gdpr")>()),
   erasePaddleDataForUser: vi.fn(),
@@ -28,7 +35,17 @@ vi.mock("@/lib/paddle/gdpr", async (importOriginal) => ({
 
 const getSession = vi.mocked(readSession) as unknown as ReturnType<typeof vi.fn>
 const erase = vi.mocked(erasePaddleDataForUser)
-const deleteUser = vi.mocked(prisma.user.delete)
+const deleteUser = vi.mocked(deleteUserAndConcerts)
+const revalidate = vi.mocked(revalidateConcertCaches)
+const signOut = vi.mocked(auth.api.signOut)
+
+const DELETED = {
+  message: "Your account and all associated data have been deleted.",
+}
+const FAILED = { error: "Failed to delete account. Please try again." }
+
+const callRoute = () =>
+  DELETE(new Request("http://localhost/api/user/account", { method: "DELETE" }))
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -39,31 +56,64 @@ beforeEach(() => {
 describe("DELETE /api/user/account", () => {
   it("rejects unauthenticated requests", async () => {
     getSession.mockResolvedValue(null)
-    expect(
-      (await DELETE(new Request("http://localhost/api/user/account"))).status
-    ).toBe(401)
+    expect((await callRoute()).status).toBe(401)
     expect(erase).not.toHaveBeenCalled()
+    expect(deleteUser).not.toHaveBeenCalled()
+    expect(revalidate).not.toHaveBeenCalled()
+    expect(signOut).not.toHaveBeenCalled()
   })
 
-  it("deletes the user after Paddle erasure", async () => {
-    const res = await DELETE(new Request("http://localhost/api/user/account"))
+  it("erases Paddle data, deletes the account, refreshes caches and signs out, in this order", async () => {
+    const res = await callRoute()
     expect(res.status).toBe(200)
-    expect(erase).toHaveBeenCalledWith("user_1")
-    expect(deleteUser).toHaveBeenCalledWith({ where: { id: "user_1" } })
+    expect(await res.json()).toEqual(DELETED)
+    expect(erase).toHaveBeenCalledExactlyOnceWith("user_1")
+    expect(deleteUser).toHaveBeenCalledExactlyOnceWith("user_1")
+    expect(revalidate).toHaveBeenCalledExactlyOnceWith("user_1")
+    expect(signOut).toHaveBeenCalledOnce()
+    const order = [erase, deleteUser, revalidate, signOut].map(
+      (step) => step.mock.invocationCallOrder[0]
+    )
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  it("still succeeds when the sign-out fails", async () => {
+    signOut.mockRejectedValue(new Error("no session"))
+    const res = await callRoute()
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(DELETED)
+    expect(revalidate).toHaveBeenCalledOnce()
   })
 
   it("keeps the account and answers 502 when Paddle will not cancel", async () => {
     erase.mockRejectedValue(new PaddleCancelFailedError(new Error("5xx")))
-    const res = await DELETE(new Request("http://localhost/api/user/account"))
+    const res = await callRoute()
     expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({
+      error:
+        "Your subscription could not be cancelled right now, so your account was not deleted. Please try again shortly.",
+    })
     expect(deleteUser).not.toHaveBeenCalled()
+    expect(revalidate).not.toHaveBeenCalled()
+    expect(signOut).not.toHaveBeenCalled()
   })
 
-  it("answers 500 for other failures", async () => {
+  it("keeps the account and answers 500 when Paddle erasure fails otherwise", async () => {
     erase.mockRejectedValue(new Error("db down"))
-    expect(
-      (await DELETE(new Request("http://localhost/api/user/account"))).status
-    ).toBe(500)
+    const res = await callRoute()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual(FAILED)
     expect(deleteUser).not.toHaveBeenCalled()
+    expect(revalidate).not.toHaveBeenCalled()
+    expect(signOut).not.toHaveBeenCalled()
+  })
+
+  it("answers 500 without refresh or sign-out when the deletion fails", async () => {
+    deleteUser.mockRejectedValue(new Error("db down"))
+    const res = await callRoute()
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual(FAILED)
+    expect(revalidate).not.toHaveBeenCalled()
+    expect(signOut).not.toHaveBeenCalled()
   })
 })

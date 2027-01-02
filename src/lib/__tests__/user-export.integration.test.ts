@@ -60,7 +60,7 @@ describe("Account Deletion Route (app/api/user/account/route.ts)", () => {
   )
 
   it.todo(
-    "preserves shared data (concerts, bands, festivals) when deleting user"
+    "deletes concerts that only this user attends; preserves concerts with other attendees, bands and festivals"
   )
 
   it.todo("attempts sign-out after deletion to invalidate session")

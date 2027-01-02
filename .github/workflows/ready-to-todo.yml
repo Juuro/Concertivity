@@ -1,0 +1,56 @@
+name: Move ready issues to Todo
+
+# Needs the secret PROJECT_TOKEN: a classic token with the `project` scope
+# (plus `repo` while the repository is private). GITHUB_TOKEN cannot access
+# projects that belong to a user account.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  move:
+    if: >-
+      github.event.issue.state == 'open' &&
+      (github.event.label.name == 'ready-for-agent' ||
+       github.event.label.name == 'ready-for-human')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      ISSUE_ID: ${{ github.event.issue.node_id }}
+      # Concertivity Project, its Status field and the Todo option
+      PROJECT_ID: PVT_kwHOAAiHqc4AKBSW
+      FIELD_ID: PVTSSF_lAHOAAiHqc4AKBSWzgGOyWQ
+      TODO_ID: f75ad846
+    steps:
+      - name: Add to project and set Todo
+        run: |
+          set -euo pipefail
+
+          # Returns the existing item if the issue is already on the board
+          item=$(gh api graphql -f project="$PROJECT_ID" -f issue="$ISSUE_ID" -f query='
+            mutation($project: ID!, $issue: ID!) {
+              addProjectV2ItemById(input: {projectId: $project, contentId: $issue}) {
+                item {
+                  id
+                  fieldValueByName(name: "Status") {
+                    ... on ProjectV2ItemFieldSingleSelectValue { name }
+                  }
+                }
+              }
+            }' --jq '.data.addProjectV2ItemById.item')
+
+          id=$(jq -r '.id' <<< "$item")
+          status=$(jq -r '.fieldValueByName.name // ""' <<< "$item")
+
+          # Do not pull back issues that are already being worked on
+          if [[ -n "$status" && "$status" != "Backlog" ]]; then
+            echo "Status is '$status', leaving it."
+            exit 0
+          fi
+
+          gh project item-edit --id "$id" --project-id "$PROJECT_ID" \
+            --field-id "$FIELD_ID" --single-select-option-id "$TODO_ID"

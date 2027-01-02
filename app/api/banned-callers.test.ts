@@ -51,6 +51,9 @@ vi.mock("@/lib/concerts/read", () => ({ getConcertById: work }))
 vi.mock("@/lib/concerts/mutations/create", () => ({ createConcert: work }))
 vi.mock("@/lib/concerts/mutations/update", () => ({ updateConcert: work }))
 vi.mock("@/lib/concerts/mutations/delete", () => ({ deleteConcert: work }))
+vi.mock("@/lib/concerts/mutations/delete-account", () => ({
+  deleteUserAndConcerts: work,
+}))
 vi.mock("@/lib/concerts/revalidate", () => ({ revalidateConcertCaches: work }))
 vi.mock("@/lib/festivals", () => ({ getOrCreateFestival: work }))
 vi.mock("@/lib/bands", () => ({

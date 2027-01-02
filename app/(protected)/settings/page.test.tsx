@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import SettingsPage from "./page"
@@ -80,4 +80,25 @@ describe("settings when refused", () => {
     )
     expect(showToast).toHaveBeenCalledWith(REFUSED)
   })
+})
+
+test("says which concerts are deleted with the account", async () => {
+  render(<SettingsPage />)
+  const entry = "Concerts that only you have added"
+  expect(screen.getByText(entry)).toBeInTheDocument()
+  expect(
+    screen.getByText(
+      "Concerts that other people have added too will stay. So will bands and festivals."
+    )
+  ).toBeInTheDocument()
+  expect(
+    screen.queryByText(/will remain in the database/)
+  ).not.toBeInTheDocument()
+
+  await userEvent.click(
+    screen.getByRole("button", { name: "Delete my account" })
+  )
+  expect(
+    within(screen.getByRole("dialog")).getByText(entry)
+  ).toBeInTheDocument()
 })

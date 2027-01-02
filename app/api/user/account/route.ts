@@ -3,7 +3,8 @@ import { NextResponse } from "next/server"
 import { requireActiveSession } from "@/lib/active-session"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
-import { prisma } from "@/lib/prisma"
+import { deleteUserAndConcerts } from "@/lib/concerts/mutations/delete-account"
+import { revalidateConcertCaches } from "@/lib/concerts/revalidate"
 import {
   erasePaddleDataForUser,
   PaddleCancelFailedError,
@@ -26,13 +27,16 @@ export async function DELETE(request: Request) {
   try {
     await erasePaddleDataForUser(userId)
 
-    // Delete the user record; cascades handle sessions, accounts, and
+    // Delete the user record and, in the same transaction, the concerts that
+    // nobody else attends. Cascades handle sessions, accounts, and
     // userConcerts automatically (onDelete: Cascade). AdminActivity rows now
     // use onDelete SetNull on userId so Paddle erasure audits are preserved.
     // Concert.createdById / updatedById and Band / Festival audit fields use
-    // onDelete: SetNull, so shared data is preserved.
+    // onDelete: SetNull, so concerts with other attendees, bands and festivals
+    // are preserved.
     // AppFeedback rows use onDelete: SetNull and stay for audit purposes.
-    await prisma.user.delete({ where: { id: userId } })
+    await deleteUserAndConcerts(userId)
+    revalidateConcertCaches(userId)
 
     // Sign the user out by revoking the current session token.
     // After the user record is gone the session cookie is invalid anyway,

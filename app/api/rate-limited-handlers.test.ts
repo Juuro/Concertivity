@@ -319,7 +319,7 @@ describe("PUT /api/user/profile", () => {
     expect(mocks.db.user.update).not.toHaveBeenCalled()
   })
 
-  test("updates the caller only, private by default", async () => {
+  test("updates the caller only, and only the sent fields", async () => {
     mocks.db.user.update.mockResolvedValue({ id: "u1" })
     const res = await put({
       username: "me",
@@ -327,17 +327,18 @@ describe("PUT /api/user/profile", () => {
       includeUserIdInErrorReports: false,
     })
     expect(res.status).toBe(200)
-    expect(mocks.db.user.update).toHaveBeenCalledWith({
-      where: { id: "u1" },
-      data: {
-        username: "me",
-        isPublic: false,
-        hideLocationPublic: true,
-        hideCostPublic: true,
-        includeUserIdInErrorReports: false,
-        currency: "SEK",
-      },
-    })
+    expect(mocks.db.user.update.mock.calls).toStrictEqual([
+      [
+        {
+          where: { id: "u1" },
+          data: {
+            username: "me",
+            includeUserIdInErrorReports: false,
+            currency: "SEK",
+          },
+        },
+      ],
+    ])
   })
 
   test("maps a duplicate and a failure", async () => {

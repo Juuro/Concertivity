@@ -4,7 +4,7 @@ No open unknowns. These are the decisions behind the plan.
 
 ## 1. Delete the concerts before the user
 
-- **Decision**: The first statement deletes every concert that the user attended, or that names them in `Concert.userId`, and that no other user attends. The user is deleted last.
+- **Decision**: The first statement deletes every concert that the user attended, or that names them in `Concert.userId`, and that no other user attends. It keeps concerts that name a different user in `Concert.userId`, because they may be that user's unmigrated data. The user is deleted last.
 - **Rationale**: While the user still exists, the database itself knows which concerts are theirs. One statement covers any number of concerts, and the "no other attendee" condition is part of the delete (FR-004).
 - **Alternatives considered**: The brief collects the concert ids, deletes the user and then deletes the concerts without attendees. This has the same result, but needs an extra query and a list of ids. The ids of concerts with a deprecated owner would have to be collected too, because deleting the user clears that field.
 

@@ -21,14 +21,15 @@ beforeEach(() => {
 })
 
 describe("deleteUserAndConcerts", () => {
-  test("deletes only the user's concerts that nobody else attends", async () => {
+  test("deletes only the user's concerts that nobody else attends or owns", async () => {
     await deleteUserAndConcerts("user-1")
     expect(prisma.concert.deleteMany).toHaveBeenCalledExactlyOnceWith({
       where: {
         attendees: { none: { userId: { not: "user-1" } } },
         OR: [
-          { attendees: { some: { userId: "user-1" } } },
           { userId: "user-1" },
+          // `userId: null` keeps concerts with a different deprecated owner.
+          { userId: null, attendees: { some: { userId: "user-1" } } },
         ],
       },
     })

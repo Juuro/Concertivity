@@ -25,6 +25,7 @@ Nobody can open these leftover concerts any more, but they still have effects:
 - Q: When a user deletes their account, should the system also delete old concerts that have no attendees and name that user only in the deprecated owner field? → A: Yes, delete them together with the account.
 - Q: When a deleted user is named as deprecated owner of a concert that other people still attend, should account deletion also clear the old ticket price stored on that concert? → A: Yes, clear it.
 - Q: When the last two attendees of a concert delete their accounts at the same moment, must the system guarantee that the concert is deleted too? → A: No, accept it; the script removes such a concert when it is run again.
+- Q: Should account deletion keep a concert that only the deleted user attends, but that names a different user as deprecated owner? (Raised by the code review.) → A: Yes, keep it, because it may be that user's unmigrated data.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -99,7 +100,7 @@ Before deleting their account, a user reads on the settings page what happens to
 - Another user's attendance is saved before the cleanup decides about a concert: the concert stays.
 - Another user logs the same concert in the instant it is being deleted: their new attendance can be deleted with it, or saving it can fail. This is accepted, because it is very rare. Removing a single concert has the same gap.
 - The last two attendees delete their accounts at the same moment: the concert may be left over, because each deletion still sees the other attendee. This is accepted, because it is very rare and the concert has no link to a person any more. The script removes it when it is run again.
-- A concert the user attended names a different user in the deprecated owner field and has no attendees left: it is deleted, as when a user removes a single concert.
+- A concert the user attended names a different user in the deprecated owner field and has no attendees left: it is kept with its old ticket price, because it may be unmigrated data of that user. The script reports it, but does not delete it.
 - A concert that the user attended and others still attend names a different user as deprecated owner: its old ticket price stays, because it is not the deleted user's.
 - A concert gains an attendee between the script's report and its deletion run: it is kept.
 - The payment data was erased, but the following deletion fails: the account stays and the user can retry, as before. The payment step is not undone.
@@ -111,7 +112,7 @@ Before deleting their account, a user reads on the settings page what happens to
 
 **Account deletion**
 
-- **FR-001**: When an account is deleted, the system MUST also delete every concert that has no attendees afterwards and that the user attended or that names the user as deprecated owner, including its lineup entries.
+- **FR-001**: When an account is deleted, the system MUST also delete every concert that has no attendees afterwards and that the user attended or that names the user as deprecated owner, including its lineup entries. A concert that names a different user as deprecated owner MUST be kept.
 - **FR-002**: Concerts with at least one other attendee MUST remain, apart from an attendance added in the instant of deletion as described under Edge Cases. The references to the deleted user as creator, last editor or deprecated owner are cleared, as before. If the concert names the deleted user as deprecated owner, its old ticket price MUST be cleared as well. Nothing else about the concert changes.
 - **FR-003**: The cleanup during account deletion MUST NOT touch concerts that the deleted user neither attended nor is named in as deprecated owner.
 - **FR-004**: Whether a concert has no attendees MUST be decided as part of deleting it, not by a separate check beforehand.
@@ -143,17 +144,17 @@ Before deleting their account, a user reads on the settings page what happens to
 
 ### Measurable Outcomes
 
-- **SC-001**: After an account deletion, 0 concerts without attendees remain that this user attended or is named in as deprecated owner, apart from the simultaneous deletion described under Edge Cases. 0 remaining concerts keep an old ticket price of the deleted user.
+- **SC-001**: After an account deletion, 0 concerts without attendees remain that this user attended or is named in as deprecated owner, apart from concerts that name a different deprecated owner and the simultaneous deletion described under Edge Cases. 0 remaining concerts keep an old ticket price of the deleted user.
 - **SC-002**: Account deletions change or remove 0 attendances of other users, apart from one added in the instant of deletion as described under Edge Cases.
 - **SC-003**: 100% of failed account deletions leave the account, its attendances and its concerts in place.
 - **SC-004**: A run of the script without the flag changes 0 records. After a run with the flag, the next run reports 0 concerts to delete.
 - **SC-005**: The script deletes 0 concerts that have an attendee or a deprecated owner.
-- **SC-006**: Automated tests cover the sole attendee, the shared concert, the cleared old ticket price, a concert without attendees that names the user as deprecated owner, a leftover concert unrelated to the user, the failed cleanup, the refused cancellation, the refresh of totals, and both modes of the script.
+- **SC-006**: Automated tests cover the sole attendee, the shared concert, the cleared old ticket price, a concert without attendees that names the user as deprecated owner, a concert that names a different deprecated owner, a leftover concert unrelated to the user, the failed cleanup, the refused cancellation, the refresh of totals, and both modes of the script.
 
 ## Assumptions
 
 - **The triage brief replaces one point of the issue text**: Leftover concerts can no longer be read through the concert requests (fixed in #451 and #472).
-- **Deprecated owners widen the brief**: The brief limits the cleanup to concerts the user attended. Unmigrated concerts of the deleted user are included as well, because they can hold the ticket price the user paid. For the same reason, that price is cleared on concerts that stay. The deprecated fields are used only to erase this old data.
+- **Deprecated owners widen the brief**: The brief limits the cleanup to concerts the user attended. Unmigrated concerts of the deleted user are included as well, because they can hold the ticket price the user paid. For the same reason, that price is cleared on concerts that stay. The deprecated fields are used only to erase this old data and to keep other users' unmigrated concerts.
 - **The settings text is an addition to the brief**: The brief does not mention it, but the current text would be wrong after this change. The privacy policy already matches the new behavior and stays as it is.
 - **Order of release**: The account deletion change goes live before the maintainer runs the script with the flag. Otherwise new leftovers could follow.
 - **Design system**: Only existing text and list entries on the settings page change. They keep their current look, follow the system's voice and copy rules, and need no new components or tokens.

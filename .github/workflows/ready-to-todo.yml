@@ -1,8 +1,9 @@
 name: Move ready issues to Todo
 
-# Needs the secret PROJECT_TOKEN: a classic token with the `project` scope
-# (plus `repo` while the repository is private). GITHUB_TOKEN cannot access
-# projects that belong to a user account.
+# Needs the secret PROJECT_TOKEN: a classic token with the scopes `project`,
+# `read:org` and `read:discussion` (`gh project` requires all three), plus `repo`
+# while the repository is private. GITHUB_TOKEN cannot access projects that
+# belong to a user account.
 
 on:
   issues:
@@ -20,8 +21,10 @@ jobs:
     timeout-minutes: 5
     env:
       GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
-      ISSUE_ID: ${{ github.event.issue.node_id }}
+      ISSUE_URL: ${{ github.event.issue.html_url }}
       # Concertivity Project, its Status field and the Todo option
+      PROJECT_OWNER: Juuro
+      PROJECT_NUMBER: 2
       PROJECT_ID: PVT_kwHOAAiHqc4AKBSW
       FIELD_ID: PVTSSF_lAHOAAiHqc4AKBSWzgGOyWQ
       TODO_ID: f75ad846
@@ -31,20 +34,10 @@ jobs:
           set -euo pipefail
 
           # Returns the existing item if the issue is already on the board
-          item=$(gh api graphql -f project="$PROJECT_ID" -f issue="$ISSUE_ID" -f query='
-            mutation($project: ID!, $issue: ID!) {
-              addProjectV2ItemById(input: {projectId: $project, contentId: $issue}) {
-                item {
-                  id
-                  fieldValueByName(name: "Status") {
-                    ... on ProjectV2ItemFieldSingleSelectValue { name }
-                  }
-                }
-              }
-            }' --jq '.data.addProjectV2ItemById.item')
-
-          id=$(jq -r '.id' <<< "$item")
-          status=$(jq -r '.fieldValueByName.name // ""' <<< "$item")
+          id=$(gh project item-add "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" \
+            --url "$ISSUE_URL" --format json --jq '.id')
+          status=$(gh issue view "$ISSUE_URL" --json projectItems \
+            --jq '.projectItems[] | select(.title == "Concertivity Project") | .status.name // ""')
 
           # Do not pull back issues that are already being worked on
           if [[ -n "$status" && "$status" != "Backlog" ]]; then

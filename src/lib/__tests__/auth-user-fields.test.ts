@@ -38,4 +38,12 @@ describe("better-auth user input", () => {
   it("returns no fields when none are supplied", () => {
     expect(parseUserInput(options as never, {}, "update")).toEqual({})
   })
+
+  it("keeps a new user private by default", () => {
+    expect(parseUserInput(options as never, {}, "create")).toMatchObject({
+      isPublic: false,
+      hideLocationPublic: true,
+      hideCostPublic: true,
+    })
+  })
 })

@@ -16,7 +16,7 @@ Every id list holds 1 to 100 ids.
 |-------|-------|
 | `POST /api/bands` | `name` required; `slug`, `websiteUrl`, `lastfmUrl`, `genres`, `bio` optional or null |
 | `PUT /api/bands/[slug]` | `name`, `websiteUrl`, `imageUrl` optional |
-| `PUT /api/user/profile` | `username`, `currency`, `isPublic`, `hideLocationPublic`, `hideCostPublic`, `includeUserIdInErrorReports`; absent keeps today's behavior |
+| `PUT /api/user/profile` | `username`, `currency`, `isPublic`, `hideLocationPublic`, `hideCostPublic`, `includeUserIdInErrorReports`; an absent field stays unchanged (spec 018) |
 | `POST /api/admin/users/[id]/ban` | `reason`, `expiresAt` optional or null; empty body allowed |
 | `DELETE /api/admin/festivals/orphans` | `festivalIds`: non-empty list of ids, required |
 | `DELETE /api/bands/orphans` | query `dryRun`: absent, `true` or `false` |

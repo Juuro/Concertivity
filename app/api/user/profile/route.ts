@@ -23,14 +23,7 @@ export async function PUT(request: NextRequest) {
 
   const parsed = await parseBody(request, updateProfileSchema)
   if (!parsed.ok) return parsed.response
-  const {
-    username,
-    isPublic,
-    currency,
-    hideLocationPublic,
-    hideCostPublic,
-    includeUserIdInErrorReports,
-  } = parsed.data
+  const { username, currency, ...switches } = parsed.data
 
   try {
     if (username && username.length > MAX_USERNAME_LENGTH) {
@@ -65,17 +58,12 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    // Update user
+    // Only fields that were sent are written; an empty username removes it.
     const updatedUser = await prisma.user.update({
       where: { id: session.user.id },
       data: {
-        username: username || null,
-        isPublic: isPublic || false,
-        hideLocationPublic: hideLocationPublic ?? true,
-        hideCostPublic: hideCostPublic ?? true,
-        ...(typeof includeUserIdInErrorReports === "boolean" && {
-          includeUserIdInErrorReports,
-        }),
+        ...switches,
+        ...(username !== undefined && { username: username || null }),
         ...(currency && { currency }),
       },
     })

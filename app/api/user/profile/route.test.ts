@@ -51,6 +51,10 @@ describe("PUT /api/user/profile input", () => {
     ["a new long username", { username: "a".repeat(51) }],
     ["a text switch", { isPublic: "false" }],
     ["a null switch", { hideCostPublic: null }],
+    [
+      "a valid field next to an invalid one",
+      { currency: "USD", isPublic: null },
+    ],
   ])("refuses %s", async (_label, body) => {
     expect((await put(body)).status).toBe(400)
     expect(db.user.update).not.toHaveBeenCalled()
@@ -77,5 +81,58 @@ describe("PUT /api/user/profile input", () => {
       where: { id: "u1" },
       select: { username: true },
     })
+  })
+})
+
+describe("PUT /api/user/profile with omitted fields", () => {
+  // toHaveBeenCalledWith would accept extra keys that are set to undefined.
+  const written = () => db.user.update.mock.calls[0][0]
+
+  test.each([
+    { username: "new-name" },
+    { currency: "USD" },
+    { isPublic: true },
+    { isPublic: false },
+    { hideLocationPublic: true },
+    { hideLocationPublic: false },
+    { hideCostPublic: true },
+    { hideCostPublic: false },
+    { includeUserIdInErrorReports: true },
+    { includeUserIdInErrorReports: false },
+  ])("writes only %j", async (body) => {
+    expect((await put(body)).status).toBe(200)
+    expect(written()).toStrictEqual({ where: { id: "u1" }, data: body })
+  })
+
+  test.each([{ username: null }, { username: "" }])(
+    "removes only the username for %j",
+    async (body) => {
+      expect((await put(body)).status).toBe(200)
+      expect(written().data).toStrictEqual({ username: null })
+    }
+  )
+
+  test.each([{ currency: null }, { currency: "" }])(
+    "writes nothing for %j",
+    async (body) => {
+      expect((await put(body)).status).toBe(200)
+      expect(written().data).toStrictEqual({})
+    }
+  )
+
+  test("returns the current profile for an empty object", async () => {
+    const profile = { id: "u1", email: "a@b.c", name: "A", ...settings }
+    db.user.update.mockResolvedValue(profile)
+    const res = await put({})
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(profile)
+    expect(written()).toStrictEqual({ where: { id: "u1" }, data: {} })
+  })
+
+  test("leaves a longer saved username alone", async () => {
+    db.user.findUnique.mockResolvedValue({ username: "a".repeat(60) })
+    expect((await put({ isPublic: true })).status).toBe(200)
+    expect(db.user.findUnique).not.toHaveBeenCalled()
+    expect(written().data).toStrictEqual({ isPublic: true })
   })
 })

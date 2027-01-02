@@ -1,0 +1,113 @@
+name: Board priority
+
+# Lets Claude choose Priority and Topic of an issue on the project board, which the
+# board view is sorted by. See docs/agents/triage-labels.md and specs/019-board-auto-sort.
+#
+# Issue text is untrusted. The job that runs Claude therefore gets no tools, no project
+# token and no GitHub permissions, and the last job accepts only values from fixed lists.
+#
+# Needs the secrets PROJECT_TOKEN (see ready-to-todo.yml) and CLAUDE_CODE_OAUTH_TOKEN.
+
+on:
+  issues:
+    types: [opened, reopened, edited, labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Number of the issue to judge
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue }}
+
+jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch' || github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      judge: ${{ steps.prepare.outputs.judge }}
+      prompt: ${{ steps.prepare.outputs.prompt }}
+      schema: ${{ steps.prepare.outputs.schema }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Put the issue on the board and check whether it may be judged
+        id: prepare
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_SENDER: ${{ github.event.issue && github.event.sender.login }}
+        run: node scripts/board-priority/prepare.ts
+
+  judge:
+    needs: prepare
+    if: needs.prepare.outputs.judge == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    # Only the newest judgement of an issue counts. Runs that may not judge have
+    # their own group, so a stranger cannot cancel one.
+    concurrency:
+      group: board-priority-judge-${{ github.event.issue.number || inputs.issue }}-${{ needs.prepare.outputs.judge }}
+      cancel-in-progress: true
+    outputs:
+      answer: ${{ steps.judge.outputs.answer }}
+    steps:
+      - name: Install Claude Code
+        env:
+          CLAUDE_VERSION: 2.1.358
+        run: |
+          set -euo pipefail
+          curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_VERSION"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Let Claude judge the issue
+        id: judge
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PROMPT: ${{ needs.prepare.outputs.prompt }}
+          SCHEMA: ${{ needs.prepare.outputs.schema }}
+        run: |
+          set -euo pipefail
+          answer=$(printf '%s' "$PROMPT" | env -u PROMPT claude --print \
+            --model sonnet \
+            --tools "" \
+            --strict-mcp-config \
+            --disallowedTools "mcp__*" \
+            --setting-sources "" \
+            --no-session-persistence \
+            --output-format json \
+            --json-schema "$SCHEMA" \
+            | jq -ce 'select(.is_error == false) | .structured_output')
+          echo "answer=$answer" >> "$GITHUB_OUTPUT"
+
+  save:
+    needs: judge
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    concurrency:
+      group: board-priority-save-${{ github.event.issue.number || inputs.issue }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the answer and save it
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          ANSWER: ${{ needs.judge.outputs.answer }}
+        run: node scripts/board-priority/save.ts

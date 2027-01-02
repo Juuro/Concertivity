@@ -52,5 +52,15 @@ jobs:
             exit 0
           fi
 
-          gh project item-edit --id "$id" --project-id "$PROJECT_ID" \
-            --field-id "$FIELD_ID" --single-select-option-id "$TODO_ID"
+          # Not `gh project item-edit`: it also requires read:org and read:discussion
+          gh api graphql -f project="$PROJECT_ID" -f item="$id" \
+            -f field="$FIELD_ID" -f option="$TODO_ID" -f query='
+            mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+              updateProjectV2ItemFieldValue(input: {
+                projectId: $project, itemId: $item, fieldId: $field,
+                value: {singleSelectOptionId: $option}
+              }) {
+                projectV2Item { id }
+              }
+            }' --silent
+          echo "Moved to Todo."
